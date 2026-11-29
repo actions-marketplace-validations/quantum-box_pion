@@ -24,7 +24,7 @@ flowchart TD
 - A job that only reads `needs.plan.outputs` needs neither pion nor the
   records, so most jobs stay exactly as they are.
 
-## The records come from the base, not from this run
+## Reuse compiler records from the base revision
 
 pion needs to know which definition refers to which. If it had to wait for
 this revision to compile, it could not run first. So the plan uses the
@@ -42,6 +42,9 @@ plan.
 
 ## Layout
 
+Set `BASE_SHA` to your comparison revision and provide the two scripts that
+restore and save compiler records. Set up nextest in the jobs that run it.
+
 ```yaml
 jobs:
   plan:
@@ -56,9 +59,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: quantum-box/pion@59162972b0baf26cc62d28154c5e6637715b673d # v0.1.2
+      - uses: quantum-box/pion@42be845a7d469105f1bc3a8457557db83b7271a4 # v0.1.7
         with:
-          version: v0.1.2
+          version: v0.1.7
       # Restore the records the base revision's run saved, into ./pion-refs.
       # How they are stored (an artifact, a cache, a bucket) is up to the
       # workflow; pion only reads the directory.
@@ -74,28 +77,23 @@ jobs:
   # One job per selected crate, each running only the tests the plan chose.
   unit-tests:
     needs: plan
-    if: needs.plan.outputs.any == 'true'
+    if: needs.plan.outputs.packages != '[]'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo nextest run --package "$PACKAGE" -E "$FILTERSET"
+      - run: |
+          args=(--package "$PACKAGE" -E "$FILTERSET")
+          if [[ -n "$FEATURES" ]]; then
+            args+=(--features "$FEATURES")
+          fi
+          cargo nextest run "${args[@]}"
         env:
           PACKAGE: ${{ matrix.package }}
           FILTERSET: ${{ matrix.filterset }}
-
-  # An existing job for one crate keeps its shape and gains a condition.
-  test-auth:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'auth')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo nextest run --package auth -E "$FILTERSET"
-        env:
-          FILTERSET: ${{ fromJSON(needs.plan.outputs.filtersets).auth }}
+          FEATURES: ${{ join(matrix.features, ',') }}
 
   # The check the workflow runs anyway. It also writes this revision's
   # records, for later runs to plan against.
@@ -103,12 +101,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: quantum-box/pion@59162972b0baf26cc62d28154c5e6637715b673d # v0.1.2
+      - uses: quantum-box/pion@42be845a7d469105f1bc3a8457557db83b7271a4 # v0.1.7
         id: pion
         with:
-          version: v0.1.2
+          version: v0.1.7
           rustc-nightly: nightly-2026-06-04
-      - run: cargo check --workspace --all-targets
+      - run: rustup toolchain install nightly-2026-06-04 --profile minimal
+      - run: cargo +nightly-2026-06-04 check --workspace --all-targets
         env:
           RUSTC_WORKSPACE_WRAPPER: ${{ steps.pion.outputs.pion-rustc }}
           PION_REFS_DIR: ${{ github.workspace }}/pion-refs
@@ -131,8 +130,11 @@ One `key=value` line per output, each value on one line:
 | `scenarios` | The selected scenario files, as a JSON array |
 | `uncovered` | Changed files no rule covers, as a JSON array |
 
-A matrix with no entries is an error in GitHub Actions, so guard the matrix
-job with `any`.
+Guard the matrix job with the `packages` output. A scenario-only plan sets
+`any` to `true` and has no crate jobs.
+
+An existing job for a single crate can use an expression such as
+`contains(fromJSON(needs.plan.outputs.packages), 'auth')` to decide when to run.
 
 ## When there are no records for the base
 
@@ -144,4 +146,4 @@ graph, which is correct and wider.
 
 Selection from references can miss what they do not show. Run every test on
 a schedule and compare, with `cargo pion audit`, the failures against the
-plan for the same change. See [Checking the selection](../README.md#checking-the-selection).
+plan for the same change. [Audit a full run](usage.md#checking-the-selection).
