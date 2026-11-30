@@ -231,6 +231,35 @@ fn a_line_outside_every_definition_falls_back_to_the_crate() {
 }
 
 #[test]
+fn a_mixed_edit_retains_traced_tests_without_changing_the_full_plan() {
+    let fixture = Fixture::load();
+    let file = "core/src/token.rs";
+    let plan = fixture.plan_lines(
+        file,
+        ["use crate::LIMIT;", "pub fn is_expired"]
+            .into_iter()
+            .map(|needle| ChangedLine {
+                line: line_of(file, needle),
+                gap_to: None,
+                text: None,
+                addition_only: false,
+            })
+            .collect(),
+    );
+
+    assert_eq!(selected(&plan), ["fx-api: *", "fx-auth: *", "fx-core: *"]);
+    let auth = fixture.graph.package("fx-auth").unwrap();
+    assert_eq!(
+        plan.crates[&auth]
+            .traced_tests
+            .iter()
+            .map(|test| test.as_str())
+            .collect::<Vec<_>>(),
+        ["tests::rejects_expired_token"]
+    );
+}
+
+#[test]
 fn an_added_blank_line_between_items_selects_nothing() {
     let fixture = Fixture::load();
     let between_items = line_of("core/src/token.rs", "impl Token {") - 1;
