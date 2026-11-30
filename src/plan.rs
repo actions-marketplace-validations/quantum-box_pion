@@ -78,6 +78,10 @@ pub struct CratePlan {
     /// Empty when the default features are enough.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub features: BTreeSet<String>,
+    /// Individually traceable candidates when the complete selection is All.
+    /// Consumers may run these as a partial check without satisfying the plan.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub traced_tests: BTreeSet<TestName>,
 }
 
 /// Why an API scenario was selected.
@@ -221,8 +225,9 @@ impl<'a> Planner<'a> {
                 }
                 FileKind::Outside => uncovered.push(path.clone()),
                 FileKind::RustSource { package } if self.narrowing.is_some() => {
-                    match self.attribute(path) {
-                        Ok(symbols) => {
+                    let (symbols, fallback) = self.attribute(path);
+                    match fallback {
+                        None => {
                             let only_tests = symbols.iter().all(|symbol| {
                                 self.narrowing
                                     .as_ref()
@@ -232,9 +237,8 @@ impl<'a> Planner<'a> {
                                 production_crates.insert(package.clone());
                             }
                             narrowed_crates.insert(package.clone());
-                            changed_symbols.extend(symbols);
                         }
-                        Err(cause) => {
+                        Some(cause) => {
                             origins.insert(package.clone());
                             whole
                                 .entry(package.clone())
@@ -242,6 +246,7 @@ impl<'a> Planner<'a> {
                                 .insert(Reason::FellBack { cause });
                         }
                     }
+                    changed_symbols.extend(symbols);
                 }
                 FileKind::RustSource { package }
                 | FileKind::CrateManifest { package }
@@ -322,14 +327,15 @@ impl<'a> Planner<'a> {
             self.select_scenarios(changes, &whole, &origins, &production_crates, &reached)?;
 
         let mut crates = BTreeMap::new();
-        for (package, (names, reasons)) in tests {
-            if !whole.contains_key(&package) {
+        for (package, (names, reasons)) in &tests {
+            if !whole.contains_key(package) {
                 let plan = CratePlan {
-                    selection: Selection::Tests(names),
-                    reasons: reasons.into_iter().collect(),
+                    selection: Selection::Tests(names.clone()),
+                    reasons: reasons.iter().cloned().collect(),
                     features: BTreeSet::new(),
+                    traced_tests: BTreeSet::new(),
                 };
-                crates.insert(package, plan);
+                crates.insert(package.clone(), plan);
             }
         }
         for (package, reasons) in whole {
@@ -346,6 +352,10 @@ impl<'a> Planner<'a> {
                 selection: Selection::All,
                 reasons: reasons.into_iter().collect(),
                 features,
+                traced_tests: tests
+                    .remove(&package)
+                    .map(|(names, _)| names)
+                    .unwrap_or_default(),
             };
             crates.insert(package, plan);
         }
@@ -429,14 +439,21 @@ impl<'a> Planner<'a> {
     }
 
     /// The definitions the changed lines of `path` belong to.
-    fn attribute(&self, path: &RepoPath) -> Result<BTreeSet<SymbolId>, FallbackCause> {
-        let not_in_index = || FallbackCause::NotInIndex { path: path.clone() };
-        let narrowing = self.narrowing.as_ref().ok_or_else(not_in_index)?;
-        if !narrowing.symbols.has_file(path) {
-            return Err(not_in_index());
-        }
-        let lines = narrowing.lines.get(path).ok_or_else(not_in_index)?;
+    fn attribute(&self, path: &RepoPath) -> (BTreeSet<SymbolId>, Option<FallbackCause>) {
         let mut symbols = BTreeSet::new();
+        let Some((narrowing, lines)) = self.narrowing.as_ref().and_then(|narrowing| {
+            narrowing
+                .lines
+                .get(path)
+                .filter(|_| narrowing.symbols.has_file(path))
+                .map(|lines| (narrowing, lines))
+        }) else {
+            return (
+                symbols,
+                Some(FallbackCause::NotInIndex { path: path.clone() }),
+            );
+        };
+        let mut fallback = None;
         for changed in lines {
             let mut owners = narrowing.symbols.definitions_at_line(path, changed.line);
             // A change between two lines is inside a definition only when
@@ -448,13 +465,13 @@ impl<'a> Planner<'a> {
             if !owners.is_empty() {
                 symbols.extend(owners.into_iter().cloned());
             } else if !is_blank_or_comment(changed) {
-                return Err(FallbackCause::OutsideDefinitions {
+                fallback.get_or_insert_with(|| FallbackCause::OutsideDefinitions {
                     path: path.clone(),
                     line: changed.line + 1,
                 });
             }
         }
-        Ok(symbols)
+        (symbols, fallback)
     }
 
     fn select_scenarios(
@@ -726,6 +743,7 @@ mod tests {
         CratePlan {
             selection,
             reasons: Vec::new(),
+            traced_tests: BTreeSet::new(),
             features: features
                 .iter()
                 .map(|feature| (*feature).to_owned())
