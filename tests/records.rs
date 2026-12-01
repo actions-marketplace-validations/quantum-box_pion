@@ -195,6 +195,19 @@ fn a_call_made_by_derived_code_is_followed() {
 }
 
 #[test]
+fn an_impl_called_from_inside_a_standard_library_function_is_followed() {
+    // The test calls `"x".parse::<Limit>()`. `str::parse` runs
+    // `<Limit as FromStr>::from_str` in a body that is not recorded; its
+    // `F: FromStr` bound, with `F = Limit`, names the impl.
+    let plan = Fixture::load().plan_edit("core/src/config.rs", "format!(\"not a limit: {text}\")");
+
+    assert_eq!(
+        selected(&plan),
+        ["fx-core: config::tests::a_limit_is_parsed_from_text"]
+    );
+}
+
+#[test]
 fn a_line_outside_every_definition_falls_back_to_the_crate() {
     let plan = Fixture::load().plan_edit("core/src/token.rs", "use crate::LIMIT;");
 

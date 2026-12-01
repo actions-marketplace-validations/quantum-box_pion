@@ -156,6 +156,9 @@ The compiler also knows what an index cannot show:
   line belongs to it.
 - The impl a trait call runs, whenever the type is known. Only calls through a
   generic parameter or `dyn Trait` fall back to the trait method.
+- The impl a standard-library function runs through its bounds. The body of
+  `str::parse` is not recorded, but its `F: FromStr` bound, with the type the
+  call picks, names `<Limit as FromStr>::from_str`.
 
 The costs: the wrapper uses the compiler's internal API, so it is tied to one
 nightly toolchain and needs fixing when that is bumped; and the records are

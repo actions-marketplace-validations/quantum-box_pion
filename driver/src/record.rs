@@ -151,6 +151,83 @@ impl<'tcx> Collector<'tcx> {
         }
     }
 
+    /// Records a call or path to `def_id`: the function it runs and, when
+    /// that is a generic function of the standard library, the trait methods
+    /// its bounds let it call.
+    fn mention_call(&mut self, def_id: DefId, hir_id: hir::HirId, span: Span) {
+        let callee = self.callee(def_id, hir_id);
+        self.mention(callee, span);
+        self.mention_bound_methods(callee, hir_id, span);
+    }
+
+    /// The body of a generic function of the standard library is not
+    /// recorded, so what it calls through its bounds is lost:
+    /// `"5".parse::<Limit>()` runs `<Limit as FromStr>::from_str` inside
+    /// `str::parse`. For each
+    /// trait bound of such a function, instantiated with the arguments of
+    /// this call, mention the trait's methods as the impl the arguments pick,
+    /// or as the trait method when the impl is not known here (a bound on a
+    /// generic parameter). Impls in the standard library are dropped by
+    /// `mention` as usual.
+    fn mention_bound_methods(&mut self, callee: DefId, hir_id: hir::HirId, span: Span) {
+        let tcx = self.tcx;
+        let (Some(typeck), Some(owner)) = (self.typeck, self.owner) else {
+            return;
+        };
+        if !is_sysroot_crate(tcx, callee)
+            || !matches!(tcx.def_kind(callee), DefKind::Fn | DefKind::AssocFn)
+        {
+            return;
+        }
+        let arguments = typeck.node_args(hir_id);
+        // As in `callee`: a path that is not a call site has no arguments.
+        if arguments.is_empty() || arguments.len() != tcx.generics_of(callee).count() {
+            return;
+        }
+        let environment = ty::TypingEnv::post_analysis(tcx, owner.to_def_id());
+        let predicates = tcx
+            .predicates_of(callee)
+            .instantiate(tcx, arguments)
+            .predicates;
+        for clause in predicates {
+            let Some(predicate) = clause
+                .skip_normalization()
+                .as_trait_clause()
+                .and_then(|p| p.no_bound_vars())
+            else {
+                continue;
+            };
+            let trait_ref = predicate.trait_ref;
+            let trait_arguments = tcx.erase_and_anonymize_regions(trait_ref.args);
+            let methods: Vec<DefId> = tcx
+                .associated_items(trait_ref.def_id)
+                .in_definition_order()
+                .filter(|item| item.is_fn())
+                .map(|item| item.def_id)
+                .collect();
+            for method in methods {
+                // A method with generics of its own (`Iterator::map`) cannot
+                // be resolved from the trait's arguments alone, and is almost
+                // never overridden: skip it rather than mention every
+                // provided method of every bound.
+                if tcx.generics_of(method).count() != trait_arguments.len() {
+                    continue;
+                }
+                match ty::Instance::try_resolve(tcx, environment, method, trait_arguments) {
+                    // The body that runs. One in the standard library, an
+                    // impl or the trait's default body, is never in a change.
+                    Ok(Some(instance)) if !is_sysroot_crate(tcx, instance.def_id()) => {
+                        self.mention(instance.def_id(), span);
+                    }
+                    // Too generic to know here: the trait method stands for
+                    // every impl, as for a call through a generic parameter.
+                    Ok(None) => self.mention(method, span),
+                    _ => {}
+                }
+            }
+        }
+    }
+
     /// Records the item-like `def_id` as a definition and makes it the owner
     /// of what is visited next.
     fn enter(&mut self, def_id: LocalDefId) -> Option<LocalDefId> {
@@ -309,7 +386,7 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
     fn visit_path(&mut self, path: &hir::Path<'tcx>, id: hir::HirId) {
         if let Res::Def(_, def_id) = path.res {
             let span = path.segments.last().map_or(path.span, |segment| segment.ident.span);
-            self.mention(self.callee(def_id, id), span);
+            self.mention_call(def_id, id, span);
         }
         intravisit::walk_path(self, path);
     }
@@ -319,7 +396,7 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
         // checking, not by name resolution.
         if let (hir::QPath::TypeRelative(_, segment), Some(typeck)) = (qpath, self.typeck) {
             if let Some(def_id) = typeck.qpath_res(qpath, id).opt_def_id() {
-                self.mention(self.callee(def_id, id), segment.ident.span);
+                self.mention_call(def_id, id, segment.ident.span);
             }
         }
         intravisit::walk_qpath(self, qpath, id);
@@ -330,7 +407,7 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
             (&expression.kind, self.typeck)
         {
             if let Some(def_id) = typeck.type_dependent_def_id(expression.hir_id) {
-                self.mention(self.callee(def_id, expression.hir_id), segment.ident.span);
+                self.mention_call(def_id, expression.hir_id, segment.ident.span);
             }
         }
         intravisit::walk_expr(self, expression);
