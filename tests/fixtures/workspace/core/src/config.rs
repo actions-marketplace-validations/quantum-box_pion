@@ -22,6 +22,12 @@ fn invalid_limit(text: &str) -> String {
     format!("not a limit: {text}")
 }
 
+/// `Iterator::all` on `Bytes` runs `Bytes`'s own `all`, whose generics begin
+/// with a lifetime where the trait method's begin with `Self`.
+pub fn is_digits(text: &str) -> bool {
+    text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// `Default` is derived: the impl that calls `Limit::default` is written by
 /// a macro and appears in no source file.
 #[derive(Default)]
@@ -41,5 +47,10 @@ mod tests {
     #[test]
     fn a_limit_is_parsed_from_text() {
         assert!("x".parse::<Limit>().is_err());
+    }
+
+    #[test]
+    fn digits_are_recognised() {
+        assert!(is_digits("42"));
     }
 }

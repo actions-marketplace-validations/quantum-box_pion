@@ -208,6 +208,19 @@ fn an_impl_called_from_inside_a_standard_library_function_is_followed() {
 }
 
 #[test]
+fn a_call_to_a_method_the_standard_library_overrides_is_recorded() {
+    // `text.bytes().all(..)` runs `<Bytes<'_> as Iterator>::all`. Its
+    // arguments differ in shape from those of `Iterator::all`; following its
+    // bounds with the trait method's arguments crashed the recording.
+    let plan = Fixture::load().plan_edit("core/src/config.rs", "byte.is_ascii_digit()");
+
+    assert_eq!(
+        selected(&plan),
+        ["fx-core: config::tests::digits_are_recognised"]
+    );
+}
+
+#[test]
 fn a_line_outside_every_definition_falls_back_to_the_crate() {
     let plan = Fixture::load().plan_edit("core/src/token.rs", "use crate::LIMIT;");
 

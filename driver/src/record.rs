@@ -129,25 +129,34 @@ impl<'tcx> Collector<'tcx> {
     /// type the compiler knows (`Limit::default()`, `token.is_expired()`),
     /// that is the method of the impl; for a call through a generic
     /// parameter or `dyn Trait` it stays the trait method.
-    fn callee(&self, def_id: DefId, hir_id: hir::HirId) -> DefId {
+    /// The function a call to `def_id` runs, with the generic arguments it
+    /// runs with: for a trait method that resolves to an impl, the impl's
+    /// method and the impl's arguments (`Iterator::all` on `Bytes` runs
+    /// `<Bytes<'_> as Iterator>::all`, whose first parameter is a lifetime).
+    fn callee(&self, def_id: DefId, hir_id: hir::HirId) -> (DefId, ty::GenericArgsRef<'tcx>) {
         let tcx = self.tcx;
         let (Some(typeck), Some(owner)) = (self.typeck, self.owner) else {
-            return def_id;
+            return (def_id, ty::List::empty());
         };
-        if tcx.def_kind(def_id) != DefKind::AssocFn || tcx.trait_of_assoc(def_id).is_none() {
-            return def_id;
-        }
         let arguments = typeck.node_args(hir_id);
+        if tcx.def_kind(def_id) != DefKind::AssocFn || tcx.trait_of_assoc(def_id).is_none() {
+            return (def_id, arguments);
+        }
         // Type checking records the generic arguments of a call. A path
         // that is not a call site (a `use`, a type position) has none, and
         // resolving without them panics inside the compiler.
-        if arguments.len() != tcx.generics_of(def_id).count() {
-            return def_id;
+        if !arguments_fit(tcx, def_id, arguments) {
+            return (def_id, ty::List::empty());
         }
         let environment = ty::TypingEnv::post_analysis(tcx, owner.to_def_id());
         match ty::Instance::try_resolve(tcx, environment, def_id, arguments) {
-            Ok(Some(instance)) => instance.def_id(),
-            _ => def_id,
+            Ok(Some(instance)) => match instance.def {
+                ty::InstanceKind::Item(item) => (item, instance.args),
+                // A shim has arguments of its own shape; it is not a
+                // generic function of the standard library to follow.
+                _ => (instance.def_id(), ty::List::empty()),
+            },
+            _ => (def_id, arguments),
         }
     }
 
@@ -155,9 +164,9 @@ impl<'tcx> Collector<'tcx> {
     /// that is a generic function of the standard library, the trait methods
     /// its bounds let it call.
     fn mention_call(&mut self, def_id: DefId, hir_id: hir::HirId, span: Span) {
-        let callee = self.callee(def_id, hir_id);
+        let (callee, arguments) = self.callee(def_id, hir_id);
         self.mention(callee, span);
-        self.mention_bound_methods(callee, hir_id, span);
+        self.mention_bound_methods(callee, arguments, span);
     }
 
     /// The body of a generic function of the standard library is not
@@ -169,9 +178,14 @@ impl<'tcx> Collector<'tcx> {
     /// or as the trait method when the impl is not known here (a bound on a
     /// generic parameter). Impls in the standard library are dropped by
     /// `mention` as usual.
-    fn mention_bound_methods(&mut self, callee: DefId, hir_id: hir::HirId, span: Span) {
+    fn mention_bound_methods(
+        &mut self,
+        callee: DefId,
+        arguments: ty::GenericArgsRef<'tcx>,
+        span: Span,
+    ) {
         let tcx = self.tcx;
-        let (Some(typeck), Some(owner)) = (self.typeck, self.owner) else {
+        let Some(owner) = self.owner else {
             return;
         };
         if !is_sysroot_crate(tcx, callee)
@@ -179,9 +193,9 @@ impl<'tcx> Collector<'tcx> {
         {
             return;
         }
-        let arguments = typeck.node_args(hir_id);
         // As in `callee`: a path that is not a call site has no arguments.
-        if arguments.is_empty() || arguments.len() != tcx.generics_of(callee).count() {
+        // Instantiating with arguments of another shape panics.
+        if arguments.is_empty() || !arguments_fit(tcx, callee, arguments) {
             return;
         }
         let environment = ty::TypingEnv::post_analysis(tcx, owner.to_def_id());
@@ -210,7 +224,7 @@ impl<'tcx> Collector<'tcx> {
                 // be resolved from the trait's arguments alone, and is almost
                 // never overridden: skip it rather than mention every
                 // provided method of every bound.
-                if tcx.generics_of(method).count() != trait_arguments.len() {
+                if !arguments_fit(tcx, method, trait_arguments) {
                     continue;
                 }
                 match ty::Instance::try_resolve(tcx, environment, method, trait_arguments) {
@@ -509,4 +523,31 @@ fn quote(text: &str) -> String {
     }
     quoted.push('"');
     quoted
+}
+
+/// Whether `arguments` can instantiate the generics of `def_id`: as many,
+/// and each a lifetime, type or constant where the parameter is one.
+fn arguments_fit<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def_id: DefId,
+    arguments: ty::GenericArgsRef<'tcx>,
+) -> bool {
+    let generics = tcx.generics_of(def_id);
+    arguments.len() == generics.count()
+        && arguments.iter().enumerate().all(|(index, argument)| {
+            let parameter = generics.param_at(index, tcx);
+            matches!(
+                (&parameter.kind, argument.kind()),
+                (
+                    ty::GenericParamDefKind::Lifetime,
+                    ty::GenericArgKind::Lifetime(_)
+                ) | (
+                    ty::GenericParamDefKind::Type { .. },
+                    ty::GenericArgKind::Type(_)
+                ) | (
+                    ty::GenericParamDefKind::Const { .. },
+                    ty::GenericArgKind::Const(_)
+                )
+            )
+        })
 }
