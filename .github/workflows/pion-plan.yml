@@ -1,0 +1,227 @@
+name: Pion plan
+
+on:
+  workflow_call:
+    inputs:
+      workspace:
+        description: Directory containing the workspace Cargo.toml, relative to the repository
+        type: string
+        default: .
+      rustc-nightly:
+        description: A dated nightly for which the pinned pion release ships a wrapper
+        type: string
+        default: nightly-2026-06-04
+      target:
+        description: Rust target triple used by both the reference build and the test job
+        type: string
+        default: x86_64-unknown-linux-gnu
+      features:
+        description: Cargo features, as a comma-separated list
+        type: string
+        default: ''
+      all-features:
+        description: Enable all Cargo features
+        type: boolean
+        default: false
+      no-default-features:
+        description: Disable default Cargo features
+        type: boolean
+        default: false
+      configuration-id:
+        description: Change this when other inputs to compilation change or a cache must be rebuilt
+        type: string
+        default: ''
+      scenarios:
+        description: Directory of API scenarios, relative to the workspace
+        type: string
+        default: ''
+    outputs:
+      base-sha:
+        value: ${{ jobs.pion.outputs.base-sha }}
+      head-sha:
+        value: ${{ jobs.pion.outputs.head-sha }}
+      reference-mode:
+        value: ${{ jobs.pion.outputs.reference-mode }}
+      any:
+        value: ${{ jobs.pion.outputs.any }}
+      packages:
+        value: ${{ jobs.pion.outputs.packages }}
+      filtersets:
+        value: ${{ jobs.pion.outputs.filtersets }}
+      filterset:
+        value: ${{ jobs.pion.outputs.filterset }}
+      features:
+        value: ${{ jobs.pion.outputs.features }}
+      matrix:
+        value: ${{ jobs.pion.outputs.matrix }}
+      scenarios:
+        value: ${{ jobs.pion.outputs.scenarios }}
+      uncovered:
+        value: ${{ jobs.pion.outputs.uncovered }}
+
+permissions:
+  contents: read
+
+jobs:
+  pion:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      PION_VERSION: v0.1.9
+      PION_TOOLCHAIN: ${{ inputs.rustc-nightly }}
+      PION_TARGET: ${{ inputs.target }}
+      PION_WORKSPACE: ${{ inputs.workspace }}
+      PION_FEATURES: ${{ inputs.features }}
+      PION_ALL_FEATURES: ${{ inputs.all-features }}
+      PION_NO_DEFAULT_FEATURES: ${{ inputs.no-default-features }}
+      PION_CONFIGURATION_ID: ${{ inputs.configuration-id }}
+    outputs:
+      base-sha: ${{ steps.key.outputs.base-sha }}
+      head-sha: ${{ steps.key.outputs.head-sha }}
+      reference-mode: ${{ steps.plan.outputs.reference-mode }}
+      any: ${{ steps.plan.outputs.any }}
+      packages: ${{ steps.plan.outputs.packages }}
+      filtersets: ${{ steps.plan.outputs.filtersets }}
+      filterset: ${{ steps.plan.outputs.filterset }}
+      features: ${{ steps.plan.outputs.features }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      scenarios: ${{ steps.plan.outputs.scenarios }}
+      uncovered: ${{ steps.plan.outputs.uncovered }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          if [[ ! "$PION_TOOLCHAIN" =~ ^nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo 'rustc-nightly must be a dated nightly toolchain.' >&2
+            exit 1
+          fi
+          rustup toolchain install "$PION_TOOLCHAIN" --profile minimal
+      - name: Identify the expected reference data
+        id: key
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          head=$(git rev-parse HEAD)
+          base=$head
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=$(git merge-base "$PR_BASE" "$head")
+          fi
+
+          {
+            printf 'base-sha=%s\n' "$base"
+            printf 'head-sha=%s\n' "$head"
+          } >> "$GITHUB_OUTPUT"
+          printf 'PION_REFS_DIR=%s/pion-refs-v1\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          compiler=$(rustc +"$PION_TOOLCHAIN" -vV)
+          cargo_version=$(cargo +"$PION_TOOLCHAIN" -vV)
+          config=$(printf '%s\0' "$PION_VERSION" "$PION_TOOLCHAIN" "$compiler" "$cargo_version" \
+            "$PION_WORKSPACE" "$PION_TARGET" "$PION_FEATURES" "$PION_ALL_FEATURES" \
+            "$PION_NO_DEFAULT_FEATURES" "$PION_CONFIGURATION_ID" "$RUNNER_OS" "$RUNNER_ARCH" \
+            "${RUSTFLAGS-}" "${CARGO_ENCODED_RUSTFLAGS-}" | sha256sum)
+          printf 'cache-key=pion-refs-v1-%s-%s\n' "$base" "${config%% *}" >> "$GITHUB_OUTPUT"
+      - name: Find compiler references for this revision and configuration
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: refs
+        continue-on-error: true
+        with:
+          path: ${{ env.PION_REFS_DIR }}
+          key: ${{ steps.key.outputs.cache-key }}
+          lookup-only: ${{ github.event_name == 'push' }}
+      - name: Install Pion
+        if: github.event_name == 'pull_request' || steps.refs.outputs.cache-hit != 'true'
+        uses: quantum-box/pion@e10d2f9f57f11676f225d90390d82d3cf74b664c # v0.1.9
+        id: pion
+        with:
+          version: ${{ env.PION_VERSION }}
+          rustc-nightly: ${{ github.event_name == 'push' && inputs.rustc-nightly || '' }}
+      - name: Record compiler references
+        if: github.event_name == 'push' && steps.refs.outputs.cache-hit != 'true'
+        working-directory: ${{ inputs.workspace }}
+        env:
+          PION_WRAPPER: ${{ steps.pion.outputs.pion-rustc }}
+          CACHE_KEY: ${{ steps.key.outputs.cache-key }}
+        run: |
+          rustup target add --toolchain "$PION_TOOLCHAIN" -- "$PION_TARGET"
+          mkdir -p "$PION_REFS_DIR"
+
+          cargo_args=(--workspace --all-targets --locked --target "$PION_TARGET")
+          if [[ -n "$PION_FEATURES" ]]; then
+            cargo_args+=(--features "$PION_FEATURES")
+          fi
+          if [[ "$PION_ALL_FEATURES" == true ]]; then
+            cargo_args+=(--all-features)
+          fi
+          if [[ "$PION_NO_DEFAULT_FEATURES" == true ]]; then
+            cargo_args+=(--no-default-features)
+          fi
+
+          # A fresh target directory causes Cargo to invoke the recorder for every crate.
+          target_dir=$(mktemp -d "$RUNNER_TEMP/pion-target.XXXXXX")
+          CARGO_TARGET_DIR="$target_dir" RUSTC_WORKSPACE_WRAPPER="$PION_WRAPPER" \
+            cargo +"$PION_TOOLCHAIN" check "${cargo_args[@]}"
+
+          (
+            cd "$PION_REFS_DIR"
+            shopt -s nullglob
+            records=(*.json *.failed)
+            if (( ${#records[@]} == 0 )); then
+              echo 'The compiler produced no reference records.' >&2
+              exit 1
+            fi
+            sha256sum -- "${records[@]}" > records.sha256
+            printf '%s\n' "$CACHE_KEY" > configuration
+          )
+      - name: Save references from the default branch
+        if: github.event_name == 'push' && steps.refs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        continue-on-error: true
+        with:
+          path: ${{ env.PION_REFS_DIR }}
+          key: ${{ steps.key.outputs.cache-key }}
+      - name: Plan tests for the pull request
+        if: github.event_name == 'pull_request'
+        id: plan
+        working-directory: ${{ inputs.workspace }}
+        env:
+          BASE_SHA: ${{ steps.key.outputs.base-sha }}
+          HEAD_SHA: ${{ steps.key.outputs.head-sha }}
+          CACHE_KEY: ${{ steps.key.outputs.cache-key }}
+          CACHE_HIT: ${{ steps.refs.outputs.cache-hit }}
+          SCENARIOS: ${{ inputs.scenarios }}
+        run: |
+          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --format json)
+          if [[ -n "$SCENARIOS" ]]; then
+            args+=(--scenarios "$SCENARIOS")
+          fi
+
+          validate_records() (
+            cd "$PION_REFS_DIR" || exit 1
+            [[ -r configuration && $(<configuration) == "$CACHE_KEY" ]] || exit 1
+            shopt -s nullglob
+            records=(*.json *.failed)
+            (( ${#records[@]} > 0 )) || exit 1
+            sha256sum -- "${records[@]}" | cmp -s -- - records.sha256
+          )
+
+          plan="$RUNNER_TEMP/pion-plan.json"
+          mode=crates
+          if [[ "$CACHE_HIT" == true ]] && validate_records; then
+            if cargo +"$PION_TOOLCHAIN" pion plan "${args[@]}" \
+              --refs "$PION_REFS_DIR" --refs-revision base > "$plan"; then
+              mode=compiler
+            fi
+          fi
+          if [[ "$mode" == crates ]]; then
+            echo 'No usable compiler references for this base and configuration. Selecting whole crates.'
+            cargo +"$PION_TOOLCHAIN" pion plan "${args[@]}" > "$plan"
+          fi
+          cargo +"$PION_TOOLCHAIN" pion render --plan "$plan" --format github-output >> "$GITHUB_OUTPUT"
+          printf 'reference-mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
