@@ -190,6 +190,7 @@ run. Use it to see how far a change to a given function spreads.
 | `github-matrix` | `{"include":[{"package":…,"filterset":…,"features":[…]}]}` for a GitHub Actions matrix, one job per crate |
 | `scenarios` | The selected scenario files, one per line |
 | `github-output` | `key=value` lines for `$GITHUB_OUTPUT`: everything later jobs need, from one run |
+| `github-summary` | Markdown for `$GITHUB_STEP_SUMMARY`: selection counts, reasons, example reference paths, and uncovered files |
 | `cargo-test` | Arguments for `cargo test`, one invocation per line, for workspaces without nextest |
 
 Some crates are selected with features: a `Cargo.lock` change that reaches
@@ -278,7 +279,15 @@ once, save the plan, and render the others from it:
 cargo pion plan --base "$BASE" --refs "$REFS" --format json > plan.json
 cargo pion render --plan plan.json --format cargo-test
 cargo pion render --plan plan.json --format scenarios
+cargo pion render --plan plan.json --format github-summary >> "$GITHUB_STEP_SUMMARY"
 ```
+
+`github-summary` shows how many crates run in full and how many individual
+tests and API scenarios the plan selects. With a reference graph, the saved
+plan also carries one reference path from the changed definition to each test
+that Pion could trace. A path can include a type dependency, a trait or a route
+registration. The job summary shows a sample of the details. Save
+`plan.json` alongside it to inspect the full selection.
 
 `--deny-uncovered` exits with status 2 when a changed file is covered by no
 rule, for callers that gate a deployment on the plan.
@@ -295,6 +304,16 @@ cargo pion space
 Open `target/pion/space.html` in a browser. The standalone page shows Cargo
 dependencies, transitive impact and shortest paths. Drill into a crate to
 browse its Rust files and view declarations and references in 3D.
+
+Pass a saved plan from the same workspace to open the test plan panel:
+
+```bash
+cargo pion space --plan plan.json
+```
+
+Choose a crate to review selection and fallback reasons. Expand a test to see
+its reference path, or select the crate in the 3D map. The panel also lists
+selected API scenarios and uncovered files.
 
 To resolve references across crates, use an index from the same working tree:
 

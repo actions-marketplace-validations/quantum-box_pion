@@ -1,0 +1,293 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+
+use pion::{PackageName, Reason, RepoPath, Selection, SymbolId, TestName, TestPlan};
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub(crate) struct PlanReview<'a> {
+    crates: Vec<CrateReview<'a>>,
+    scenarios: Vec<ScenarioReview<'a>>,
+    uncovered: &'a [RepoPath],
+    whole_crates: usize,
+    narrowed_tests: usize,
+    traced_in_whole_crates: usize,
+}
+
+#[derive(Serialize)]
+struct CrateReview<'a> {
+    package: &'a PackageName,
+    all: bool,
+    tests: &'a BTreeSet<TestName>,
+    test_paths: &'a BTreeMap<TestName, Vec<SymbolId>>,
+    reasons: Vec<String>,
+    features: &'a BTreeSet<String>,
+}
+
+#[derive(Serialize)]
+struct ScenarioReview<'a> {
+    path: &'a RepoPath,
+    reasons: Vec<String>,
+}
+
+impl<'a> PlanReview<'a> {
+    pub(crate) fn new(plan: &'a TestPlan) -> Self {
+        let mut whole_crates = 0;
+        let mut narrowed_tests = 0;
+        let mut traced_in_whole_crates = 0;
+        let crates = plan
+            .crates
+            .iter()
+            .map(|(package, planned)| {
+                let all = matches!(planned.selection, Selection::All);
+                let tests = match &planned.selection {
+                    Selection::All => {
+                        whole_crates += 1;
+                        traced_in_whole_crates += planned.traced_tests.len();
+                        &planned.traced_tests
+                    }
+                    Selection::Tests(tests) => {
+                        narrowed_tests += tests.len();
+                        tests
+                    }
+                };
+                let mut reasons: Vec<_> = planned.reasons.iter().collect();
+                reasons.sort_by_key(|reason| !matches!(reason, Reason::FellBack { .. }));
+                CrateReview {
+                    package,
+                    all,
+                    tests,
+                    test_paths: &planned.test_paths,
+                    reasons: reasons.into_iter().map(super::describe).collect(),
+                    features: &planned.features,
+                }
+            })
+            .collect();
+        let scenarios = plan
+            .scenarios
+            .iter()
+            .map(|(path, reasons)| ScenarioReview {
+                path,
+                reasons: reasons.iter().map(super::describe_scenario).collect(),
+            })
+            .collect();
+        Self {
+            crates,
+            scenarios,
+            uncovered: &plan.uncovered,
+            whole_crates,
+            narrowed_tests,
+            traced_in_whole_crates,
+        }
+    }
+
+    /// Keep details bounded for GitHub's step summary. The counts always
+    /// describe the full plan, and the saved JSON retains every entry.
+    pub(crate) fn markdown(&self) -> String {
+        const CRATE_LIMIT: usize = 40;
+        const TEST_LIMIT: usize = 3;
+        const SCENARIO_LIMIT: usize = 20;
+        const FILE_LIMIT: usize = 20;
+        const REASON_LIMIT: usize = 3;
+
+        let mut report = String::from("### Pion test plan\n\n");
+        writeln!(
+            report,
+            "**{}** selected crates · **{}** whole-crate runs · **{}** individually selected tests · \
+             **{}** API scenarios · **{}** uncovered files",
+            self.crates.len(),
+            self.whole_crates,
+            self.narrowed_tests,
+            self.scenarios.len(),
+            self.uncovered.len(),
+        )
+        .unwrap();
+        if self.traced_in_whole_crates != 0 {
+            writeln!(
+                report,
+                "\n{} tests in whole-crate runs also have an individual reference path.",
+                self.traced_in_whole_crates,
+            )
+            .unwrap();
+        }
+
+        if !self.crates.is_empty() {
+            report.push_str("\n#### Selected crates\n\n");
+            if self
+                .crates
+                .iter()
+                .take(CRATE_LIMIT)
+                .any(|planned| !planned.test_paths.is_empty())
+            {
+                report.push_str("Reference paths run from the changed definition to the test.\n\n");
+            }
+            for planned in self.crates.iter().take(CRATE_LIMIT) {
+                let label = if planned.all {
+                    String::from("all tests")
+                } else {
+                    format!("{} selected tests", planned.tests.len())
+                };
+                writeln!(report, "- {} · {label}", code(planned.package.as_str())).unwrap();
+                if !planned.features.is_empty() {
+                    let features = planned
+                        .features
+                        .iter()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(report, "  - Features {}", code(&features)).unwrap();
+                }
+                for reason in planned.reasons.iter().take(REASON_LIMIT) {
+                    writeln!(report, "  - {}", code(reason)).unwrap();
+                }
+                if planned.reasons.len() > REASON_LIMIT {
+                    writeln!(
+                        report,
+                        "  - {} more reasons in the saved plan",
+                        planned.reasons.len() - REASON_LIMIT
+                    )
+                    .unwrap();
+                }
+                for test in planned.tests.iter().take(TEST_LIMIT) {
+                    write!(report, "  - {}", code(test.as_str())).unwrap();
+                    if let Some(path) = planned.test_paths.get(test).filter(|path| !path.is_empty())
+                    {
+                        write!(report, " · {}", reference_path(path)).unwrap();
+                    }
+                    report.push('\n');
+                }
+                if planned.tests.len() > TEST_LIMIT {
+                    writeln!(
+                        report,
+                        "  - {} more named tests in the saved plan",
+                        planned.tests.len() - TEST_LIMIT
+                    )
+                    .unwrap();
+                }
+            }
+            omitted(&mut report, self.crates.len(), CRATE_LIMIT, "crates");
+        }
+        if !self.scenarios.is_empty() {
+            report.push_str("\n#### Selected API scenarios\n\n");
+            for scenario in self.scenarios.iter().take(SCENARIO_LIMIT) {
+                writeln!(report, "- {}", code(scenario.path.as_path().as_str())).unwrap();
+                for reason in scenario.reasons.iter().take(REASON_LIMIT) {
+                    writeln!(report, "  - {}", code(reason)).unwrap();
+                }
+                if scenario.reasons.len() > REASON_LIMIT {
+                    writeln!(
+                        report,
+                        "  - {} more reasons in the saved plan",
+                        scenario.reasons.len() - REASON_LIMIT
+                    )
+                    .unwrap();
+                }
+            }
+            omitted(
+                &mut report,
+                self.scenarios.len(),
+                SCENARIO_LIMIT,
+                "API scenarios",
+            );
+        }
+        if !self.uncovered.is_empty() {
+            report.push_str("\n#### Uncovered files\n\n");
+            for path in self.uncovered.iter().take(FILE_LIMIT) {
+                writeln!(report, "- {}", code(path.as_path().as_str())).unwrap();
+            }
+            omitted(
+                &mut report,
+                self.uncovered.len(),
+                FILE_LIMIT,
+                "uncovered files",
+            );
+        }
+        report
+    }
+}
+
+fn omitted(report: &mut String, count: usize, limit: usize, kind: &str) {
+    if count > limit {
+        writeln!(report, "- {} more {kind} in the saved plan", count - limit).unwrap();
+    }
+}
+
+fn reference_path(path: &[SymbolId]) -> String {
+    const LIMIT: usize = 8;
+    let mut trail: Vec<_> = path
+        .iter()
+        .take(if path.len() > LIMIT { LIMIT - 2 } else { LIMIT })
+        .map(|symbol| code(&symbol.to_string()))
+        .collect();
+    if path.len() > LIMIT {
+        trail.push("…".to_owned());
+        trail.push(code(&path[path.len() - 1].to_string()));
+    }
+    trail.join(" → ")
+}
+
+fn code(text: &str) -> String {
+    const LIMIT: usize = 160;
+    let mut chars = text.chars();
+    let mut text: String = chars
+        .by_ref()
+        .take(LIMIT)
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    if chars.next().is_some() {
+        text.push('…');
+    }
+    let mut current = 0;
+    let mut longest = 0;
+    for character in text.chars() {
+        if character == '`' {
+            current += 1;
+            longest = longest.max(current);
+        } else {
+            current = 0;
+        }
+    }
+    let fence = "`".repeat(longest + 1);
+    format!("{fence} {text} {fence}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_plan_reports_exact_counts_and_one_real_path() {
+        let plan: TestPlan = serde_json::from_str(
+            r#"{
+                "crates": {
+                    "app": {
+                        "selection": {"tests": ["tests::login"]},
+                        "reasons": [],
+                        "test_paths": {"tests::login": ["api::store", "api::login", "api::tests::login"]}
+                    },
+                    "server": {
+                        "selection": "all",
+                        "reasons": [{"reason": "fell_back", "cause": {"cause": "outside_definitions", "path": "src/main.rs", "line": 6}}]
+                    }
+                },
+                "scenarios": {"scenarios/login.yml": [{"reason": "file_changed"}]},
+                "uncovered": ["outside`file"]
+            }"#,
+        )
+        .unwrap();
+        let markdown = PlanReview::new(&plan).markdown();
+        assert!(markdown.contains(
+            "**2** selected crates · **1** whole-crate runs · **1** individually selected tests"
+        ));
+        assert!(markdown.contains("` api::store ` → ` api::login ` → ` api::tests::login `"));
+        assert!(markdown.contains("changed outside every definition: src/main.rs:6"));
+        assert!(markdown.contains("scenarios/login.yml"));
+        assert!(markdown.contains("`` outside`file ``"));
+    }
+}

@@ -4,8 +4,11 @@ use std::io::{BufWriter, Write};
 use std::process::Command;
 
 use camino::{Utf8Path, Utf8PathBuf};
+use pion::TestPlan;
 use pion::scip::{Document, Index};
 use serde::{Deserialize, Serialize};
+
+use crate::review::PlanReview;
 
 type Failure = Box<dyn std::error::Error>;
 type FileId = usize;
@@ -71,6 +74,7 @@ pub fn write(
     output: &Utf8Path,
     scip: Option<&Utf8Path>,
     base_scip: Option<&Utf8Path>,
+    plan: Option<&TestPlan>,
 ) -> Result<(), Failure> {
     let metadata = Command::new("cargo")
         .args([
@@ -143,15 +147,18 @@ pub fn write(
     let (between, rest) = rest
         .split_once("__PION_SOURCE_SNAPSHOT__")
         .expect("source marker");
-    let (before_references, footer) = rest
+    let (before_references, rest) = rest
         .split_once("__PION_REFERENCES__")
         .expect("reference marker");
+    let (before_plan, footer) = rest.split_once("__PION_PLAN__").expect("plan marker");
     output.write_all(header.as_bytes())?;
     write_json(&mut output, &workspace)?;
     output.write_all(between.as_bytes())?;
     write_json(&mut output, &sources)?;
     output.write_all(before_references.as_bytes())?;
     write_json(&mut output, &references)?;
+    output.write_all(before_plan.as_bytes())?;
+    write_json(&mut output, &plan.map(PlanReview::new))?;
     output.write_all(footer.as_bytes())?;
     output.flush()?;
     Ok(())

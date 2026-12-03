@@ -3,7 +3,7 @@
 //! Built from a SCIP index. A node is a definition (function, method, type,
 //! field, constant). An edge says "when this changes, that is affected".
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -214,6 +214,38 @@ pub enum SelectionLevel {
     All,
     Runtime,
     Direct,
+}
+
+type TraceState<'a> = (&'a SymbolId, bool);
+
+/// The first breadth-first visit to each definition, with graph edges kept
+/// per registration state so paths never splice together two visits.
+#[derive(Default)]
+pub(crate) struct ReferenceReach<'a> {
+    first: BTreeMap<&'a SymbolId, (bool, &'a SymbolId)>,
+    previous: BTreeMap<TraceState<'a>, Option<TraceState<'a>>>,
+}
+
+impl<'a> ReferenceReach<'a> {
+    pub(crate) fn origins(&self) -> impl Iterator<Item = (&'a SymbolId, &'a SymbolId)> + '_ {
+        self.first
+            .iter()
+            .map(|(&symbol, &(_, origin))| (symbol, origin))
+    }
+
+    pub(crate) fn path_to(&self, symbol: &'a SymbolId) -> Vec<SymbolId> {
+        let Some(&(registered, _)) = self.first.get(symbol) else {
+            return Vec::new();
+        };
+        let mut path = Vec::new();
+        let mut step = Some((symbol, registered));
+        while let Some(state) = step {
+            path.push(state.0.clone());
+            step = self.previous[&state];
+        }
+        path.reverse();
+        path
+    }
 }
 
 impl ReferenceGraph {
@@ -593,19 +625,29 @@ impl ReferenceGraph {
     /// Every definition a change to `changed` can affect, the changed ones
     /// included, each with the changed definition it was reached from.
     pub fn affected_by(&self, changed: &BTreeSet<SymbolId>) -> BTreeMap<SymbolId, SymbolId> {
+        self.trace_affected_by(changed)
+            .origins()
+            .map(|(symbol, origin)| (symbol.clone(), origin.clone()))
+            .collect()
+    }
+
+    pub(crate) fn trace_affected_by<'a>(
+        &'a self,
+        changed: &'a BTreeSet<SymbolId>,
+    ) -> ReferenceReach<'a> {
         // A symbol may be reachable both through a registration and through
         // a call. Keep both states so the stronger path cannot be masked.
-        let mut origin = BTreeMap::new();
-        let mut seen = BTreeSet::new();
-        let mut queue = VecDeque::new();
-        for symbol in changed {
-            queue.push_back((symbol.clone(), symbol.clone(), false));
-        }
-        while let Some((symbol, from, registered)) = queue.pop_front() {
-            if !seen.insert((symbol.clone(), registered)) {
+        let mut reached = ReferenceReach::default();
+        let mut queue: VecDeque<_> = changed
+            .iter()
+            .map(|symbol| ((symbol, false), symbol, None))
+            .collect();
+        while let Some((state @ (symbol, registered), origin, previous)) = queue.pop_front() {
+            let Entry::Vacant(entry) = reached.previous.entry(state) else {
                 continue;
-            }
-            origin.entry(symbol.clone()).or_insert_with(|| from.clone());
+            };
+            entry.insert(previous);
+            reached.first.entry(symbol).or_insert((registered, origin));
             for (edges, keep, next_registered) in [
                 (&self.dependents, true, registered),
                 (
@@ -625,13 +667,13 @@ impl ReferenceGraph {
                 ),
             ] {
                 if keep {
-                    for dependent in edges.get(&symbol).into_iter().flatten() {
-                        queue.push_back((dependent.clone(), from.clone(), next_registered));
+                    for dependent in edges.get(symbol).into_iter().flatten() {
+                        queue.push_back(((dependent, next_registered), origin, Some(state)));
                     }
                 }
             }
         }
-        origin
+        reached
     }
 }
 
@@ -695,6 +737,34 @@ mod tests {
         // Another reference to the same symbol pair may be a real call.
         graph.affects(&changed, &registered);
         assert!(graph.affected_by(&edits).contains_key(&http_test));
+    }
+
+    #[test]
+    fn a_reference_path_keeps_the_registration_state_of_each_step() {
+        let changed = symbol("changed().");
+        let intermediate = symbol("intermediate().");
+        let router = symbol("router().");
+        let metadata = symbol("metadata().");
+        let edits = BTreeSet::from([changed.clone()]);
+        let mut graph = ReferenceGraph {
+            level: SelectionLevel::Runtime,
+            ..ReferenceGraph::default()
+        };
+        graph.affects(&changed, &intermediate);
+        graph.affects(&intermediate, &router);
+        graph
+            .registration_dependents
+            .insert(changed.clone(), BTreeSet::from([router.clone()]));
+        graph
+            .metadata_consumers
+            .insert(router.clone(), BTreeSet::from([metadata.clone()]));
+
+        let reached = graph.trace_affected_by(&edits);
+        assert_eq!(reached.path_to(&router), [changed.clone(), router.clone()]);
+        assert_eq!(
+            reached.path_to(&metadata),
+            [changed, intermediate, router, metadata]
+        );
     }
 
     #[test]

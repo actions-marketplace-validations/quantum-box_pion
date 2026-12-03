@@ -139,6 +139,22 @@ fn a_method_body_selects_the_tests_and_scenarios_that_call_it() {
         ]
     );
     assert_eq!(scenarios(&plan), ["sign_in.yaml"]);
+    let (_, auth) = plan
+        .crates
+        .iter()
+        .find(|(package, _)| package.as_str() == "fx-auth")
+        .expect("auth is selected");
+    let path = auth
+        .test_paths
+        .values()
+        .next()
+        .expect("the selected test has a reference path");
+    assert!(path[0].as_str().ends_with("::is_expired"));
+    assert!(path.iter().any(|step| step.as_str().ends_with("::execute")));
+    assert!(
+        path.last()
+            .is_some_and(|step| step.as_str().ends_with("::rejects_expired_token"))
+    );
 }
 
 #[test]

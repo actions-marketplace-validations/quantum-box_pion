@@ -82,6 +82,10 @@ pub struct CratePlan {
     /// Consumers may run these as a partial check without satisfying the plan.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub traced_tests: BTreeSet<TestName>,
+    /// One reference path per traced test, from the changed
+    /// definition to the test's definition.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub test_paths: BTreeMap<TestName, Vec<SymbolId>>,
 }
 
 /// Why an API scenario was selected.
@@ -120,6 +124,12 @@ pub struct TestPlan {
 pub struct Narrowing<'a> {
     pub symbols: &'a ReferenceGraph,
     pub lines: &'a BTreeMap<RepoPath, Vec<ChangedLine>>,
+}
+
+#[derive(Default)]
+struct ReachedTests {
+    paths: BTreeMap<TestName, Vec<SymbolId>>,
+    reasons: BTreeSet<Reason>,
 }
 
 /// Builds a [`TestPlan`]. Each optional input narrows the plan further;
@@ -289,24 +299,26 @@ impl<'a> Planner<'a> {
             }
         }
 
-        // Tests reached through the reference graph, in crates that do not
-        // already run everything.
-        let reached = match &self.narrowing {
-            Some(narrowing) => narrowing.symbols.affected_by(&changed_symbols),
-            None => BTreeMap::new(),
-        };
-        let mut tests: BTreeMap<PackageName, (BTreeSet<TestName>, BTreeSet<Reason>)> =
-            BTreeMap::new();
+        // Keep traced tests even when their crate also has to run in full.
+        let reached = self
+            .narrowing
+            .as_ref()
+            .map(|narrowing| narrowing.symbols.trace_affected_by(&changed_symbols))
+            .unwrap_or_default();
+        let mut tests: BTreeMap<PackageName, ReachedTests> = BTreeMap::new();
         if let Some(narrowing) = &self.narrowing {
-            for (symbol, origin) in &reached {
+            for (symbol, origin) in reached.origins() {
                 let Some(test) = narrowing.symbols.test(symbol) else {
                     continue;
                 };
                 match &test.name {
                     Some(name) => {
-                        let (names, reasons) = tests.entry(test.package.clone()).or_default();
-                        names.insert(name.clone());
-                        reasons.insert(Reason::Reaches {
+                        let traced = tests.entry(test.package.clone()).or_default();
+                        traced
+                            .paths
+                            .entry(name.clone())
+                            .or_insert_with(|| reached.path_to(symbol));
+                        traced.reasons.insert(Reason::Reaches {
                             changed: origin.clone(),
                         });
                     }
@@ -323,21 +335,23 @@ impl<'a> Planner<'a> {
             }
         }
 
-        let scenarios =
-            self.select_scenarios(changes, &whole, &origins, &production_crates, &reached)?;
+        let scenario_origins = if self.scenarios.is_empty() {
+            BTreeMap::new()
+        } else {
+            reached
+                .origins()
+                .map(|(symbol, origin)| (symbol.clone(), origin.clone()))
+                .collect()
+        };
+        let scenarios = self.select_scenarios(
+            changes,
+            &whole,
+            &origins,
+            &production_crates,
+            &scenario_origins,
+        )?;
 
         let mut crates = BTreeMap::new();
-        for (package, (names, reasons)) in &tests {
-            if !whole.contains_key(package) {
-                let plan = CratePlan {
-                    selection: Selection::Tests(names.clone()),
-                    reasons: reasons.iter().cloned().collect(),
-                    features: BTreeSet::new(),
-                    traced_tests: BTreeSet::new(),
-                };
-                crates.insert(package.clone(), plan);
-            }
-        }
         for (package, reasons) in whole {
             let features = reasons
                 .iter()
@@ -348,14 +362,23 @@ impl<'a> Planner<'a> {
                 .flatten()
                 .cloned()
                 .collect();
+            let traced = tests.remove(&package).unwrap_or_default();
             let plan = CratePlan {
                 selection: Selection::All,
                 reasons: reasons.into_iter().collect(),
                 features,
-                traced_tests: tests
-                    .remove(&package)
-                    .map(|(names, _)| names)
-                    .unwrap_or_default(),
+                traced_tests: traced.paths.keys().cloned().collect(),
+                test_paths: traced.paths,
+            };
+            crates.insert(package, plan);
+        }
+        for (package, traced) in tests {
+            let plan = CratePlan {
+                selection: Selection::Tests(traced.paths.keys().cloned().collect()),
+                reasons: traced.reasons.into_iter().collect(),
+                features: BTreeSet::new(),
+                traced_tests: BTreeSet::new(),
+                test_paths: traced.paths,
             };
             crates.insert(package, plan);
         }
@@ -744,6 +767,7 @@ mod tests {
             selection,
             reasons: Vec::new(),
             traced_tests: BTreeSet::new(),
+            test_paths: BTreeMap::new(),
             features: features
                 .iter()
                 .map(|feature| (*feature).to_owned())

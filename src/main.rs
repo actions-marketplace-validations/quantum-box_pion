@@ -15,6 +15,7 @@ use pion::{
     Selection, TestPlan, WorkspaceGraph, audit, records, scenario,
 };
 
+mod review;
 mod space;
 
 type Failure = Box<dyn std::error::Error>;
@@ -74,6 +75,9 @@ struct SpaceArgs {
     /// SCIP index generated from HEAD with the same rust-analyzer version
     #[arg(long, requires = "scip")]
     base_scip: Option<Utf8PathBuf>,
+    /// Display a saved JSON test plan in the workspace map
+    #[arg(long)]
+    plan: Option<Utf8PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -249,6 +253,8 @@ enum Format {
     /// `key=value` lines to append to `$GITHUB_OUTPUT`: everything later
     /// jobs need, from one run of pion
     GithubOutput,
+    /// Markdown for the GitHub Actions job summary
+    GithubSummary,
 }
 
 fn main() -> ExitCode {
@@ -259,16 +265,7 @@ fn main() -> ExitCode {
         Action::Render(args) => render(&args),
         Action::Run(args) => run(&args),
         Action::Index(args) => index(&args),
-        Action::Space(args) => space::write(
-            &args.manifest_path,
-            &args.output,
-            args.scip.as_deref(),
-            args.base_scip.as_deref(),
-        )
-        .map(|()| {
-            say!("{}", args.output);
-            ExitCode::SUCCESS
-        }),
+        Action::Space(args) => write_space(&args),
         Action::Audit(args) => audit_plan(&args),
         Action::Impact(args) => impact(&args),
     };
@@ -293,8 +290,27 @@ fn plan(args: &PlanArgs) -> Result<ExitCode, Failure> {
 /// Planning reads the whole reference graph, so a caller that wants several
 /// formats plans once, saves the plan as JSON and renders the rest from it.
 fn render(args: &RenderArgs) -> Result<ExitCode, Failure> {
-    let plan: TestPlan = serde_json::from_str(&std::fs::read_to_string(&args.plan)?)?;
+    let plan = read_saved_plan(&args.plan)?;
     print_plan(&plan, args.format, None)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn read_saved_plan(path: &Utf8Path) -> Result<TestPlan, Failure> {
+    Ok(serde_json::from_reader(std::io::BufReader::new(
+        std::fs::File::open(path)?,
+    ))?)
+}
+
+fn write_space(args: &SpaceArgs) -> Result<ExitCode, Failure> {
+    let plan = args.plan.as_deref().map(read_saved_plan).transpose()?;
+    space::write(
+        &args.manifest_path,
+        &args.output,
+        args.scip.as_deref(),
+        args.base_scip.as_deref(),
+        plan.as_ref(),
+    )?;
+    say!("{}", args.output);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -333,6 +349,7 @@ fn print_plan(
                 say!("{key}={value}");
             }
         }
+        Format::GithubSummary => say!("{}", review::PlanReview::new(plan).markdown()),
         Format::Scenarios => {
             for scenario in plan.scenarios.keys() {
                 say!("{scenario}");
@@ -873,24 +890,26 @@ fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
     for (scenario, reasons) in &plan.scenarios {
         say!("\n{scenario}");
         for reason in reasons {
-            match reason {
-                ScenarioReason::FileChanged => say!("  the scenario changed"),
-                ScenarioReason::Reaches { changed, handler } => {
-                    say!("  {handler} reaches {changed}")
-                }
-                ScenarioReason::CrateNotNarrowed { package } => {
-                    say!("  {package} runs all tests, so handlers were not traced")
-                }
-                ScenarioReason::Untraced { package } => {
-                    say!("  a request could not be tied to a handler, and {package} is affected")
-                }
-            }
+            say!("  {}", describe_scenario(reason));
         }
     }
     if !plan.uncovered.is_empty() {
         say!("\nnot covered by any rule:");
         for path in &plan.uncovered {
             say!("  {path}");
+        }
+    }
+}
+
+fn describe_scenario(reason: &ScenarioReason) -> String {
+    match reason {
+        ScenarioReason::FileChanged => String::from("the scenario changed"),
+        ScenarioReason::Reaches { changed, handler } => format!("{handler} reaches {changed}"),
+        ScenarioReason::CrateNotNarrowed { package } => {
+            format!("{package} runs all tests, so handlers were not traced")
+        }
+        ScenarioReason::Untraced { package } => {
+            format!("a request could not be tied to a handler, and {package} is affected")
         }
     }
 }
