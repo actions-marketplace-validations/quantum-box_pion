@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#vision">Vision</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
   <a href="docs/ci.md">GitHub Actions</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -72,6 +73,23 @@ When pion cannot narrow an affected crate to individual tests, it selects the
 whole crate and explains why. Plans can feed [nextest](https://nexte.st), plain
 `cargo test`, GitHub Actions matrices, or your own scripts through JSON.
 [See the output formats](docs/usage.md#output-formats).
+
+## Vision
+
+Pion aims to make the impact of a code change visible across a large workspace.
+Starting from a Git diff, developers should be able to follow semantic
+dependencies through definitions, data inputs, and runtime entry points to the
+checks that protect the affected behavior. Pion Space should make those paths
+explorable during code review.
+
+As CI adds integration suites and formal verification jobs, the same graph
+should help decide what to run and what results to return first. The goal is
+to connect checks to their code, models, and specifications so that every
+selection can be explained. Where dependencies are uncertain, Pion should
+surface the uncertainty, run a broader set of checks, and audit its
+selection against full runs.
+
+[Read the design vision in Japanese](docs/design.md#ビジョン).
 
 ## GitHub Actions
 
