@@ -219,6 +219,10 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
     <summary id="test-plan-scenarios-title"></summary>
     <ul id="test-plan-scenarios-list"></ul>
   </details>
+  <details id="test-plan-diagnostics" hidden>
+    <summary id="test-plan-diagnostics-title"></summary>
+    <ul id="test-plan-diagnostics-list"></ul>
+  </details>
   <details id="test-plan-uncovered" hidden>
     <summary id="test-plan-uncovered-title"></summary>
     <ul id="test-plan-uncovered-list"></ul>
@@ -1020,7 +1024,7 @@ function planSymbol(value) {
 }
 function renderTestPlan() {
   if (!testPlan) return;
-  const {crates,scenarios,uncovered,whole_crates,narrowed_tests,traced_in_whole_crates} = testPlan;
+  const {crates,scenarios,scenario_diagnostics,uncovered,whole_crates,narrowed_tests,traced_in_whole_crates} = testPlan;
   document.getElementById("test-plan-totals").textContent =
     crates.length+" クレート（全件実行 "+whole_crates+"） · 個別選定 "+narrowed_tests+
     " テスト · APIシナリオ "+scenarios.length+" 件 · 選定対象外 "+uncovered.length+" ファイル"+
@@ -1080,6 +1084,16 @@ function renderTestPlan() {
     const row = document.createElement("li");
     row.append(planCode(scenario.path),planList(scenario.reasons));
     scenarioList.append(row);
+  }
+  const diagnosticsList = document.getElementById("test-plan-diagnostics-list");
+  document.getElementById("test-plan-diagnostics").hidden = !scenario_diagnostics.length;
+  document.getElementById("test-plan-diagnostics-title").textContent =
+    "APIシナリオの診断 "+scenario_diagnostics.length+" 件";
+  for (const diagnostic of scenario_diagnostics) {
+    const row = document.createElement("li");
+    row.append(planCode(diagnostic.issue)," · "+diagnostic.scenarios.length+" ファイル",
+      planList(diagnostic.scenarios.map(path => planCode(path))));
+    diagnosticsList.append(row);
   }
   const uncoveredList = document.getElementById("test-plan-uncovered-list");
   document.getElementById("test-plan-uncovered").hidden = !uncovered.length;

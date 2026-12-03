@@ -905,6 +905,9 @@ fn describe_scenario(reason: &ScenarioReason) -> String {
     match reason {
         ScenarioReason::FileChanged => String::from("the scenario changed"),
         ScenarioReason::Reaches { changed, handler } => format!("{handler} reaches {changed}"),
+        ScenarioReason::RouteRegistrationChanged { symbol } => {
+            format!("route registration changed: {symbol}")
+        }
         ScenarioReason::CrateNotNarrowed { package } => {
             format!("{package} runs all tests, so handlers were not traced")
         }

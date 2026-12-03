@@ -211,6 +211,97 @@ fn a_handler_selects_only_the_scenarios_that_request_it() {
 }
 
 #[test]
+fn a_scenario_runs_when_its_route_constant_or_registration_changes() {
+    let fixture = Fixture::load();
+    for line in ["const SIGN_IN_PATH", ".route(SIGN_IN_PATH"] {
+        let plan = fixture.plan_edit("api/src/router.rs", line);
+        assert_eq!(scenarios(&plan), ["sign_in.yaml"]);
+        let reasons = &plan.scenarios[&path("api/tests/scenarios/sign_in.yaml")];
+        assert!(matches!(
+            reasons[..],
+            [ScenarioReason::RouteRegistrationChanged { .. }]
+        ));
+    }
+}
+
+#[test]
+fn unresolved_requests_are_reported_by_distinct_scenario_count() {
+    let mut fixture = Fixture::load();
+    let routes = pion::routes::RouteTable::default();
+    for (file, document) in [
+        (
+            "a.yaml",
+            r#"
+steps:
+  - request:
+      method: GET
+      url: https://example.test/v1/unknown?ignored=1
+  - request:
+      method: GET
+      url: /v1/unknown
+  - request:
+      method: POST
+      url: /graphql
+      body:
+        query: 'query { absentResolver { id } }'
+"#,
+        ),
+        (
+            "b.yaml",
+            r#"
+steps:
+  - request:
+      method: GET
+      url: /v1/unknown
+  - request:
+      url: /v1/missing-method
+"#,
+        ),
+    ] {
+        let path = path(&format!("api/tests/scenarios/{file}"));
+        let package = fixture.graph.owner_of(&path).cloned();
+        fixture.scenarios.push(Scenario::resolve(
+            path,
+            package,
+            &scenario::ScenarioRequests::read(document),
+            &routes,
+            &fixture.symbols,
+        ));
+    }
+
+    let plan = fixture.plan_edit("api/src/lib.rs", "true");
+    for file in ["a.yaml", "b.yaml"] {
+        let reasons = &plan.scenarios[&path(&format!("api/tests/scenarios/{file}"))];
+        assert!(matches!(reasons[..], [ScenarioReason::Untraced { .. }]));
+    }
+    let unchanged = fixture.plan_lines("README.md", Vec::new());
+    assert!(unchanged.scenarios.is_empty());
+    assert_eq!(unchanged.scenario_diagnostics, plan.scenario_diagnostics);
+    let json = serde_json::to_value(&plan).expect("serializes");
+    assert_eq!(
+        json["scenario_diagnostics"],
+        serde_json::json!([
+            {
+                "reason": "no_handler", "method": "GET", "path": "/v1/unknown",
+                "scenarios": ["api/tests/scenarios/a.yaml", "api/tests/scenarios/b.yaml"]
+            },
+            {
+                "reason": "graphql_field_not_found", "method": "POST", "path": "/graphql",
+                "field": "absentResolver", "scenarios": ["api/tests/scenarios/a.yaml"]
+            },
+            {
+                "reason": "unreadable_request", "path": "/v1/missing-method",
+                "scenarios": ["api/tests/scenarios/b.yaml"]
+            }
+        ])
+    );
+    assert_eq!(
+        serde_json::from_value::<TestPlan>(json).expect("reads"),
+        plan
+    );
+}
+
+#[test]
 fn a_line_outside_every_definition_falls_back_to_the_crate() {
     let fixture = Fixture::load();
     let plan = fixture.plan_edit("core/src/token.rs", "use crate::LIMIT;");

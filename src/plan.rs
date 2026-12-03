@@ -8,7 +8,7 @@ use crate::change::{ChangeSet, FileKind, RepoPath};
 use crate::git::ChangedLine;
 use crate::lockfile::LockChange;
 use crate::manifest::ManifestChange;
-use crate::scenario::Scenario;
+use crate::scenario::{self, Scenario, ScenarioDiagnostic};
 use crate::symbols::{ReferenceGraph, SymbolId, TestName};
 use crate::workspace::{Activation, Dependency, PackageName, WorkspaceError, WorkspaceGraph};
 
@@ -99,6 +99,8 @@ pub enum ScenarioReason {
         changed: SymbolId,
         handler: SymbolId,
     },
+    /// The route's path constant or the definition registering it changed.
+    RouteRegistrationChanged { symbol: SymbolId },
     /// The crate under test runs all its tests, so the change could not be
     /// traced to handlers.
     CrateNotNarrowed { package: PackageName },
@@ -114,6 +116,10 @@ pub struct TestPlan {
     pub crates: BTreeMap<PackageName, CratePlan>,
     /// API scenarios to run. Scenarios not listed are skipped.
     pub scenarios: BTreeMap<RepoPath, Vec<ScenarioReason>>,
+    /// Untraced requests grouped by cause, including from scenarios this
+    /// change did not select. Most affected scenarios come first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenario_diagnostics: Vec<ScenarioDiagnostic>,
     /// Changed files no rule covers. They select no test; a caller that gates
     /// a deployment on this plan should treat a non-empty list as a failure.
     pub uncovered: Vec<RepoPath>,
@@ -385,6 +391,7 @@ impl<'a> Planner<'a> {
         Ok(TestPlan {
             crates,
             scenarios,
+            scenario_diagnostics: scenario::diagnostics(self.scenarios),
             uncovered,
         })
     }
@@ -532,6 +539,13 @@ impl<'a> Planner<'a> {
                     });
                 }
             }
+            for symbol in &scenario.path_definitions {
+                if reached.get(symbol) == Some(symbol) {
+                    reasons.insert(ScenarioReason::RouteRegistrationChanged {
+                        symbol: symbol.clone(),
+                    });
+                }
+            }
             if let Some(package) = &scenario.package {
                 if whole.contains_key(package) {
                     reasons.insert(ScenarioReason::CrateNotNarrowed {
@@ -594,6 +608,12 @@ impl TestPlan {
     ) {
         self.crates.retain(|package, _| crates.contains(package));
         self.scenarios.retain(|scenario, _| keep_scenario(scenario));
+        for diagnostic in &mut self.scenario_diagnostics {
+            diagnostic.scenarios.retain(&keep_scenario);
+        }
+        self.scenario_diagnostics
+            .retain(|diagnostic| !diagnostic.scenarios.is_empty());
+        ScenarioDiagnostic::sort(&mut self.scenario_diagnostics);
     }
 
     /// The selection as arguments for `cargo test`, one list per invocation,

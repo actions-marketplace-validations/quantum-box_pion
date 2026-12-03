@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+use pion::scenario::ScenarioIssue;
 use pion::{PackageName, Reason, RepoPath, Selection, SymbolId, TestName, TestPlan};
 use serde::Serialize;
 
@@ -8,6 +9,7 @@ use serde::Serialize;
 pub(crate) struct PlanReview<'a> {
     crates: Vec<CrateReview<'a>>,
     scenarios: Vec<ScenarioReview<'a>>,
+    scenario_diagnostics: Vec<ScenarioDiagnosticReview<'a>>,
     uncovered: &'a [RepoPath],
     whole_crates: usize,
     narrowed_tests: usize,
@@ -28,6 +30,12 @@ struct CrateReview<'a> {
 struct ScenarioReview<'a> {
     path: &'a RepoPath,
     reasons: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct ScenarioDiagnosticReview<'a> {
+    issue: String,
+    scenarios: &'a BTreeSet<RepoPath>,
 }
 
 impl<'a> PlanReview<'a> {
@@ -74,6 +82,14 @@ impl<'a> PlanReview<'a> {
         Self {
             crates,
             scenarios,
+            scenario_diagnostics: plan
+                .scenario_diagnostics
+                .iter()
+                .map(|diagnostic| ScenarioDiagnosticReview {
+                    issue: describe_issue(&diagnostic.issue),
+                    scenarios: &diagnostic.scenarios,
+                })
+                .collect(),
             uncovered: &plan.uncovered,
             whole_crates,
             narrowed_tests,
@@ -87,6 +103,8 @@ impl<'a> PlanReview<'a> {
         const CRATE_LIMIT: usize = 40;
         const TEST_LIMIT: usize = 3;
         const SCENARIO_LIMIT: usize = 20;
+        const DIAGNOSTIC_LIMIT: usize = 10;
+        const FILES_PER_DIAGNOSTIC: usize = 3;
         const FILE_LIMIT: usize = 20;
         const REASON_LIMIT: usize = 3;
 
@@ -190,6 +208,35 @@ impl<'a> PlanReview<'a> {
                 "API scenarios",
             );
         }
+        if !self.scenario_diagnostics.is_empty() {
+            report.push_str("\n#### API scenario diagnostics\n\n");
+            for diagnostic in self.scenario_diagnostics.iter().take(DIAGNOSTIC_LIMIT) {
+                writeln!(
+                    report,
+                    "- {} · {} scenario files",
+                    code(&diagnostic.issue),
+                    diagnostic.scenarios.len(),
+                )
+                .unwrap();
+                for path in diagnostic.scenarios.iter().take(FILES_PER_DIAGNOSTIC) {
+                    writeln!(report, "  - {}", code(path.as_path().as_str())).unwrap();
+                }
+                if diagnostic.scenarios.len() > FILES_PER_DIAGNOSTIC {
+                    writeln!(
+                        report,
+                        "  - {} more files in the saved plan",
+                        diagnostic.scenarios.len() - FILES_PER_DIAGNOSTIC,
+                    )
+                    .unwrap();
+                }
+            }
+            omitted(
+                &mut report,
+                self.scenario_diagnostics.len(),
+                DIAGNOSTIC_LIMIT,
+                "diagnostic groups",
+            );
+        }
         if !self.uncovered.is_empty() {
             report.push_str("\n#### Uncovered files\n\n");
             for path in self.uncovered.iter().take(FILE_LIMIT) {
@@ -203,6 +250,27 @@ impl<'a> PlanReview<'a> {
             );
         }
         report
+    }
+}
+
+fn describe_issue(issue: &ScenarioIssue) -> String {
+    match issue {
+        ScenarioIssue::NoHandler { method, path } => format!("no handler for {method} {path}"),
+        ScenarioIssue::GraphqlFieldNotFound {
+            method,
+            path,
+            field,
+        } => {
+            format!("no resolver for field {field} in {method} {path}")
+        }
+        ScenarioIssue::UnreadableRequest { method, path } => format!(
+            "incomplete request ({}, {})",
+            method.as_deref().unwrap_or("missing method"),
+            path.as_deref().unwrap_or("missing path"),
+        ),
+        ScenarioIssue::UnreadableFile => String::from("scenario file could not be read"),
+        ScenarioIssue::NoRequests => String::from("no requests found"),
+        ScenarioIssue::NoReferenceGraph => String::from("no reference graph available"),
     }
 }
 
@@ -277,6 +345,10 @@ mod tests {
                     }
                 },
                 "scenarios": {"scenarios/login.yml": [{"reason": "file_changed"}]},
+                "scenario_diagnostics": [
+                    {"reason": "no_handler", "method": "GET", "path": "/missing",
+                     "scenarios": ["scenarios/health.yml"]}
+                ],
                 "uncovered": ["outside`file"]
             }"#,
         )
@@ -288,6 +360,8 @@ mod tests {
         assert!(markdown.contains("` api::store ` → ` api::login ` → ` api::tests::login `"));
         assert!(markdown.contains("changed outside every definition: src/main.rs:6"));
         assert!(markdown.contains("scenarios/login.yml"));
+        assert!(markdown.contains("no handler for GET /missing"));
+        assert!(markdown.contains("scenarios/health.yml"));
         assert!(markdown.contains("`` outside`file ``"));
     }
 }

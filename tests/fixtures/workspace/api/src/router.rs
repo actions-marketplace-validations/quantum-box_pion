@@ -25,7 +25,9 @@ impl Router {
 
 pub fn build() -> Router {
     Router::default()
-        .route("/v1/auth/sign-in", post(crate::sign_in_handler))
+        .route(SIGN_IN_PATH, post(crate::sign_in_handler))
         .route("/v1/auth/sign-up", post(crate::sign_up_handler))
         .route("/v1/health/{probe}", get(crate::health_handler))
 }
+
+const SIGN_IN_PATH: &str = "/v1/auth/sign-in";

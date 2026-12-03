@@ -379,13 +379,24 @@ A scenario file is a list of steps with a `request:` that has a `method:` and
 a `url:` (the format [muon](https://github.com/quantum-box/muon) runs).
 
 - A REST request is matched against the routes registered in the source as
-  `.route("/path", get(handler))`. The scenario is selected when a handler it
-  requests reaches a changed definition.
+  `.route("/path", get(handler))`. A string literal bound to a constant in the
+  same file also works when the reference graph resolves that constant. The
+  scenario is selected when a handler it requests reaches a changed definition.
 - A GraphQL request is matched by name: a top-level field `createFeature` is
   taken to be served by every method called `create_feature`.
 - A request that matches no route makes the scenario *untraced*: it is
   selected whenever its crate is affected at all.
 - When the crate under test runs all its tests, all its scenarios run too.
+
+With `--format json`, the plan includes `scenario_diagnostics` when any
+scenarios are untraced. Each entry records a reason, the method and path
+when available, and the scenario files affected. Paths omit the scheme, host,
+query and fragment. Results include scenarios skipped by this change and are
+ordered by the number of distinct files per reason. Missing GraphQL resolvers
+include the field name, and incomplete requests preserve any fields read.
+Files that cannot be read and plans without a reference graph also have their
+own reasons. The GitHub summary and `pion space --plan` show these diagnostic
+groups alongside the selection.
 
 ## Reference levels for function-body edits
 
