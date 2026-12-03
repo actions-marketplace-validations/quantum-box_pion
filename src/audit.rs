@@ -143,6 +143,27 @@ pub fn missed(plan: &TestPlan, outcomes: &[Outcome]) -> Vec<Outcome> {
         .collect()
 }
 
+/// Counts from one full test run or the reports from its shards.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct AuditReport {
+    pub observed: usize,
+    pub selected: usize,
+    pub failed: usize,
+    pub missed: Vec<Outcome>,
+}
+
+pub fn summarize(plan: &TestPlan, outcomes: &[Outcome]) -> AuditReport {
+    AuditReport {
+        observed: outcomes.len(),
+        selected: outcomes
+            .iter()
+            .filter(|outcome| plan.selects(&outcome.package, &outcome.test))
+            .count(),
+        failed: outcomes.iter().filter(|outcome| outcome.failed).count(),
+        missed: missed(plan, outcomes),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,5 +240,26 @@ test-auth\tRun tests\t2026-11-20T12:00:03.0000000Z test sign_up_flow ... ok
 
         assert_eq!(misses.len(), 1);
         assert_eq!(misses[0].test, "tests::rejects_expired_token");
+    }
+
+    #[test]
+    fn counts_selected_outcomes_and_missed_failures_in_a_full_run() {
+        let plan = serde_json::from_value(serde_json::json!({
+            "crates": {
+                "fx-auth": {
+                    "selection": { "tests": ["sign_up_flow", "tests::creates_user"] },
+                    "reasons": []
+                }
+            },
+            "scenarios": {},
+            "uncovered": []
+        }))
+        .unwrap();
+
+        let report = summarize(&plan, &read_junit(REPORT));
+        assert_eq!(report.observed, 3);
+        assert_eq!(report.selected, 2);
+        assert_eq!(report.failed, 1);
+        assert_eq!(report.missed[0].test, "tests::rejects_expired_token");
     }
 }

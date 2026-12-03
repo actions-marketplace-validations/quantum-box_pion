@@ -33,6 +33,12 @@ fn root() -> Utf8PathBuf {
 fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
+        // nextest starts a separate process for each test. Shadow CI can
+        // provide a read-only index of this checkout's fixture to all of them.
+        if let Some(index) = std::env::var_os("PION_NARROWING_FIXTURE_INDEX") {
+            return Index::decode(&std::fs::read(index).expect("fixture index is readable"))
+                .expect("valid fixture index");
+        }
         let output = Utf8Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture.scip");
         let status = Command::new("rust-analyzer")
             .arg("scip")

@@ -138,3 +138,6 @@ crates from the dependency graph.
 Selection from references can miss what they do not show. Run every test on
 a schedule and compare, with `cargo pion audit`, the failures against the
 plan for the same change. [Audit a full run](usage.md#checking-the-selection).
+
+Pion's own CI uses a [shadow job](shadow-ci.md) to record missed failures and
+compare elapsed time against the full nextest run.
