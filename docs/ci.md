@@ -24,7 +24,7 @@ flowchart TD
 - A job that only reads `needs.plan.outputs` needs neither pion nor the
   records, so most jobs stay exactly as they are.
 
-## The records come from the base, not from this run
+## Reuse compiler records from the base revision
 
 pion needs to know which definition refers to which. If it had to wait for
 this revision to compile, it could not run first. So the plan uses the
@@ -40,81 +40,71 @@ The check with `pion-rustc` still runs, in its own job, and saves the records
 of this revision for the runs that come after. It is not on the path to the
 plan.
 
-## Layout
+## GitHub Actions
+
+Copy [`pion-plan.yml`](../.github/workflows/pion-plan.yml) to your repository's
+`.github/workflows/` directory. Add the following caller in the same
+directory. Change `main` if your repository uses another default branch.
 
 ```yaml
+name: Test impact
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
   plan:
-    runs-on: ubuntu-latest
-    outputs:
-      any: ${{ steps.plan.outputs.any }}
-      packages: ${{ steps.plan.outputs.packages }}
-      filtersets: ${{ steps.plan.outputs.filtersets }}
-      matrix: ${{ steps.plan.outputs.matrix }}
-      scenarios: ${{ steps.plan.outputs.scenarios }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: quantum-box/pion@59162972b0baf26cc62d28154c5e6637715b673d # v0.1.2
-        with:
-          version: v0.1.2
-      # Restore the records the base revision's run saved, into ./pion-refs.
-      # How they are stored (an artifact, a cache, a bucket) is up to the
-      # workflow; pion only reads the directory.
-      - name: Restore the base revision's records
-        run: ./ci/restore-pion-refs.sh "$BASE_SHA" pion-refs
-      - id: plan
-        run: |
-          cargo pion plan --base "$BASE_SHA" \
-            --refs pion-refs --refs-revision base \
-            --scenarios apps/api/tests/scenarios \
-            --format github-output >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/pion-plan.yml
 
-  # One job per selected crate, each running only the tests the plan chose.
-  unit-tests:
+  tests:
     needs: plan
-    if: needs.plan.outputs.any == 'true'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && needs.plan.outputs.packages != '[]'
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: cargo nextest run --package "$PACKAGE" -E "$FILTERSET"
-        env:
-          PACKAGE: ${{ matrix.package }}
-          FILTERSET: ${{ matrix.filterset }}
-
-  # An existing job for one crate keeps its shape and gains a condition.
-  test-auth:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'auth')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo nextest run --package auth -E "$FILTERSET"
-        env:
-          FILTERSET: ${{ fromJSON(needs.plan.outputs.filtersets).auth }}
-
-  # The check the workflow runs anyway. It also writes this revision's
-  # records, for later runs to plan against.
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: quantum-box/pion@59162972b0baf26cc62d28154c5e6637715b673d # v0.1.2
-        id: pion
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          version: v0.1.2
-          rustc-nightly: nightly-2026-06-04
-      - run: cargo check --workspace --all-targets
+          ref: ${{ needs.plan.outputs.head-sha }}
+          persist-credentials: false
+      - run: rustup toolchain install nightly-2026-06-04 --profile minimal
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2
+        with:
+          tool: nextest
+      - run: |
+          args=(--workspace --locked --target x86_64-unknown-linux-gnu -E "$FILTERSET")
+          if [[ -n "$EXTRA_FEATURES" ]]; then
+            args+=(--features "$EXTRA_FEATURES")
+          fi
+          cargo +nightly-2026-06-04 nextest run "${args[@]}"
         env:
-          RUSTC_WORKSPACE_WRAPPER: ${{ steps.pion.outputs.pion-rustc }}
-          PION_REFS_DIR: ${{ github.workspace }}/pion-refs
-      - name: Save this revision's records
-        run: ./ci/save-pion-refs.sh "$GITHUB_SHA" pion-refs
+          FILTERSET: ${{ needs.plan.outputs.filterset }}
+          EXTRA_FEATURES: ${{ join(fromJSON(needs.plan.outputs.features), ',') }}
 ```
+
+On a default-branch push the reusable workflow runs a locked workspace check
+to collect references. On a pull request it checks out the PR head and uses its
+merge base with the target revision. The cache key includes that exact revision,
+the compiler and Cargo versions, the Pion release, workspace path, target,
+feature flags, and runner platform. Pion uses a cache only on an exact match
+with a valid configuration file and record checksums. A missing, unavailable,
+or unusable cache falls back to a crate-level plan, including on the first run
+and on fork pull requests. Only the default-branch push job saves caches.
+Keep credentials out of compiler inputs and cache contents.
+
+Use the same workspace, toolchain, features, and target for recording and
+testing. Set the matching `with` inputs on the `plan` job when changing the
+test configuration. Set `configuration-id` to identify other inputs to your
+build that affect Rust compilation. The dated nightly must have a published
+wrapper in the Pion release pinned in the workflow. Projects with their own
+compiler setup or dependency build steps can adapt the recording job.
+
+In addition to the outputs below, the reusable workflow exposes `base-sha`,
+`head-sha`, and `reference-mode` (`compiler` or `crates`). Set the `scenarios`
+input and pass the `scenarios` output to your API test runner if you have one.
 
 ## What `--format github-output` writes
 
@@ -131,17 +121,23 @@ One `key=value` line per output, each value on one line:
 | `scenarios` | The selected scenario files, as a JSON array |
 | `uncovered` | Changed files no rule covers, as a JSON array |
 
-A matrix with no entries is an error in GitHub Actions, so guard the matrix
-job with `any`.
+Guard the matrix job with the `packages` output. A scenario-only plan sets
+`any` to `true` and has no crate jobs.
+
+An existing job for a single crate can use an expression such as
+`contains(fromJSON(needs.plan.outputs.packages), 'auth')` to decide when to run.
 
 ## When there are no records for the base
 
-The first run, or a base whose run did not finish, has no records. Run the
-plan without `--refs`: pion then selects whole crates from the dependency
-graph, which is correct and wider.
+The reusable workflow handles this automatically. In a custom workflow,
+omit `--refs` when the base has no compatible records and pion selects whole
+crates from the dependency graph.
 
 ## Keep running everything somewhere
 
 Selection from references can miss what they do not show. Run every test on
 a schedule and compare, with `cargo pion audit`, the failures against the
-plan for the same change. See [Checking the selection](../README.md#checking-the-selection).
+plan for the same change. [Audit a full run](usage.md#checking-the-selection).
+
+Pion's own CI uses a [shadow job](shadow-ci.md) to record missed failures and
+compare elapsed time against the full nextest run.

@@ -9,10 +9,14 @@ use pion::lockfile::Lockfile;
 use pion::manifest::ManifestChange;
 use pion::reach::{LockPair, Reach, ReachReason};
 use pion::scip::Index;
+use pion::symbols::SelectionLevel;
 use pion::{
     ChangeSet, FallbackCause, Narrowing, Planner, Reason, ReferenceGraph, RepoPath, ScenarioReason,
     Selection, TestPlan, WorkspaceGraph, audit, records, scenario,
 };
+
+mod review;
+mod space;
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -49,10 +53,31 @@ enum Action {
     Run(RunArgs),
     /// Build the index `plan --scip` reads, with rust-analyzer
     Index(IndexArgs),
+    /// Generate a standalone 3D HTML graph of the workspace
+    Space(SpaceArgs),
     /// List the failed tests of a full run that a plan did not select
     Audit(AuditArgs),
     /// Print what would run if given lines changed, one JSON object per line
     Impact(ImpactArgs),
+}
+
+#[derive(clap::Args)]
+struct SpaceArgs {
+    /// Path to the workspace Cargo.toml
+    #[arg(long, default_value = "Cargo.toml")]
+    manifest_path: Utf8PathBuf,
+    /// Standalone HTML file to write
+    #[arg(long, default_value = "target/pion/space.html")]
+    output: Utf8PathBuf,
+    /// SCIP index of the same working tree, from cargo pion index
+    #[arg(long)]
+    scip: Option<Utf8PathBuf>,
+    /// SCIP index generated from HEAD with the same rust-analyzer version
+    #[arg(long, requires = "scip")]
+    base_scip: Option<Utf8PathBuf>,
+    /// Display a saved JSON test plan in the workspace map
+    #[arg(long)]
+    plan: Option<Utf8PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -79,6 +104,9 @@ struct Selecting {
     /// index, built once for a commit, serve every change made on top of it
     #[arg(long, value_enum, default_value_t = Indexed::Head, alias = "refs-revision")]
     scip_revision: Indexed,
+    /// For SCIP body-only changes, drop metadata or also router registration paths.
+    #[arg(long, value_enum, default_value_t = Level::All)]
+    min_level: Level,
     /// A directory of API scenario files to select from; repeatable
     #[arg(long = "scenarios", value_name = "DIR")]
     scenario_dirs: Vec<Utf8PathBuf>,
@@ -95,6 +123,16 @@ enum Indexed {
     Base,
     /// The working tree
     Head,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Level {
+    /// Keep every reference and all standard fallbacks.
+    All,
+    /// Skip metadata-only paths, keeping possible HTTP dispatch.
+    Runtime,
+    /// Also skip paths that rely on a router registration to reach the test.
+    Direct,
 }
 
 #[derive(clap::Args)]
@@ -173,6 +211,15 @@ struct AuditArgs {
     /// A log with the output of `cargo test`, such as a CI job log
     #[arg(long)]
     libtest: Vec<Utf8PathBuf>,
+    /// Output the full-run counts and the missed failures
+    #[arg(long, value_enum, default_value_t = AuditFormat::Text)]
+    format: AuditFormat,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum AuditFormat {
+    Text,
+    Json,
 }
 
 #[derive(clap::Args)]
@@ -215,6 +262,8 @@ enum Format {
     /// `key=value` lines to append to `$GITHUB_OUTPUT`: everything later
     /// jobs need, from one run of pion
     GithubOutput,
+    /// Markdown for the GitHub Actions job summary
+    GithubSummary,
 }
 
 fn main() -> ExitCode {
@@ -225,6 +274,7 @@ fn main() -> ExitCode {
         Action::Render(args) => render(&args),
         Action::Run(args) => run(&args),
         Action::Index(args) => index(&args),
+        Action::Space(args) => write_space(&args),
         Action::Audit(args) => audit_plan(&args),
         Action::Impact(args) => impact(&args),
     };
@@ -249,8 +299,27 @@ fn plan(args: &PlanArgs) -> Result<ExitCode, Failure> {
 /// Planning reads the whole reference graph, so a caller that wants several
 /// formats plans once, saves the plan as JSON and renders the rest from it.
 fn render(args: &RenderArgs) -> Result<ExitCode, Failure> {
-    let plan: TestPlan = serde_json::from_str(&std::fs::read_to_string(&args.plan)?)?;
+    let plan = read_saved_plan(&args.plan)?;
     print_plan(&plan, args.format, None)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn read_saved_plan(path: &Utf8Path) -> Result<TestPlan, Failure> {
+    Ok(serde_json::from_reader(std::io::BufReader::new(
+        std::fs::File::open(path)?,
+    ))?)
+}
+
+fn write_space(args: &SpaceArgs) -> Result<ExitCode, Failure> {
+    let plan = args.plan.as_deref().map(read_saved_plan).transpose()?;
+    space::write(
+        &args.manifest_path,
+        &args.output,
+        args.scip.as_deref(),
+        args.base_scip.as_deref(),
+        plan.as_ref(),
+    )?;
+    say!("{}", args.output);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -289,6 +358,7 @@ fn print_plan(
                 say!("{key}={value}");
             }
         }
+        Format::GithubSummary => say!("{}", review::PlanReview::new(plan).markdown()),
         Format::Scenarios => {
             for scenario in plan.scenarios.keys() {
                 say!("{scenario}");
@@ -413,7 +483,7 @@ fn diagnostic_note(kind: &str) -> &'static str {
 }
 
 fn audit_plan(args: &AuditArgs) -> Result<ExitCode, Failure> {
-    let plan: TestPlan = serde_json::from_str(&std::fs::read_to_string(&args.plan)?)?;
+    let plan = read_saved_plan(&args.plan)?;
     if args.junit.is_empty() && args.libtest.is_empty() {
         return Err("give the results of a full run with --junit or --libtest".into());
     }
@@ -426,17 +496,22 @@ fn audit_plan(args: &AuditArgs) -> Result<ExitCode, Failure> {
         let log = String::from_utf8_lossy(&std::fs::read(path)?).into_owned();
         outcomes.extend(audit::read_libtest(&log));
     }
-    let failed = outcomes.iter().filter(|outcome| outcome.failed).count();
-    let misses = audit::missed(&plan, &outcomes);
-    say!(
-        "{} test(s) ran, {failed} failed, {} failure(s) the plan did not select",
-        outcomes.len(),
-        misses.len()
-    );
-    for miss in &misses {
-        say!("  {} {}", miss.package, miss.test);
+    let report = audit::summarize(&plan, &outcomes);
+    match args.format {
+        AuditFormat::Text => {
+            say!(
+                "{} test(s) ran, {} failed, {} failure(s) the plan did not select",
+                report.observed,
+                report.failed,
+                report.missed.len()
+            );
+            for miss in &report.missed {
+                say!("  {} {}", miss.package, miss.test);
+            }
+        }
+        AuditFormat::Json => say!("{}", serde_json::to_string_pretty(&report)?),
     }
-    Ok(if misses.is_empty() {
+    Ok(if report.missed.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -660,7 +735,73 @@ fn select(args: &Selecting) -> Result<(ChangeSet, TestPlan), Failure> {
         two_revisions(&repository, &args.base, head, graph.root_manifest(), &paths)?
             .map(|(before, after)| ManifestChange::between(&before, &after));
 
-    let symbols = reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph)?;
+    let mut symbols = None;
+    if args.min_level != Level::All {
+        // Use both sides so changes to signatures and attributes cannot
+        // accidentally be treated as edits inside a body.
+        if let (Some(index), Indexed::Base) = (&args.scip, args.scip_revision)
+            && args.scenario_dirs.is_empty()
+        {
+            let base_lines = git::changed_lines(&repository, &args.base, head, Side::Base)?;
+            let head_lines = git::changed_lines(&repository, &args.base, head, Side::Head)?;
+            let mut body_only = !paths.is_empty();
+            for path in &paths {
+                let Some((before, after)) =
+                    two_revisions(&repository, &args.base, head, Some(path.clone()), &paths)?
+                else {
+                    body_only = false;
+                    break;
+                };
+                if !path
+                    .as_path()
+                    .extension()
+                    .is_some_and(|extension| extension == "rs")
+                    || !base_lines.get(path).is_some_and(|lines| {
+                        pion::reference_syntax::within_function_bodies(&before, lines)
+                    })
+                    || !head_lines.get(path).is_some_and(|lines| {
+                        pion::reference_syntax::within_function_bodies(&after, lines)
+                    })
+                {
+                    body_only = false;
+                    break;
+                }
+            }
+            if body_only {
+                let mut syntax_files = BTreeSet::new();
+                for needle in ["#[openapi", "routes!", "get_openapi"] {
+                    syntax_files.extend(git::files_containing(&repository, &args.base, needle)?);
+                }
+                let level = match args.min_level {
+                    Level::All => SelectionLevel::All,
+                    Level::Runtime => SelectionLevel::Runtime,
+                    Level::Direct => SelectionLevel::Direct,
+                };
+                let index = Index::decode(&std::fs::read(index)?)?;
+                symbols = Some(ReferenceGraph::build_with_source(
+                    &index,
+                    &graph,
+                    level,
+                    |path| {
+                        if syntax_files.contains(path) {
+                            git::file_at(&repository, &args.base, path).ok().flatten()
+                        } else {
+                            None
+                        }
+                    },
+                ));
+            }
+        }
+        if symbols.is_none() {
+            eprintln!(
+                "Pion: using all reference levels; requires base SCIP, a body-only diff, and no scenario selection"
+            );
+        }
+    }
+    let symbols = match symbols {
+        Some(symbols) => Some(symbols),
+        None => reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph)?,
+    };
     let lines = match &symbols {
         Some(_) => {
             let side = match args.scip_revision {
@@ -763,24 +904,29 @@ fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
     for (scenario, reasons) in &plan.scenarios {
         say!("\n{scenario}");
         for reason in reasons {
-            match reason {
-                ScenarioReason::FileChanged => say!("  the scenario changed"),
-                ScenarioReason::Reaches { changed, handler } => {
-                    say!("  {handler} reaches {changed}")
-                }
-                ScenarioReason::CrateNotNarrowed { package } => {
-                    say!("  {package} runs all tests, so handlers were not traced")
-                }
-                ScenarioReason::Untraced { package } => {
-                    say!("  a request could not be tied to a handler, and {package} is affected")
-                }
-            }
+            say!("  {}", describe_scenario(reason));
         }
     }
     if !plan.uncovered.is_empty() {
         say!("\nnot covered by any rule:");
         for path in &plan.uncovered {
             say!("  {path}");
+        }
+    }
+}
+
+fn describe_scenario(reason: &ScenarioReason) -> String {
+    match reason {
+        ScenarioReason::FileChanged => String::from("the scenario changed"),
+        ScenarioReason::Reaches { changed, handler } => format!("{handler} reaches {changed}"),
+        ScenarioReason::RouteRegistrationChanged { symbol } => {
+            format!("route registration changed: {symbol}")
+        }
+        ScenarioReason::CrateNotNarrowed { package } => {
+            format!("{package} runs all tests, so handlers were not traced")
+        }
+        ScenarioReason::Untraced { package } => {
+            format!("a request could not be tied to a handler, and {package} is affected")
         }
     }
 }

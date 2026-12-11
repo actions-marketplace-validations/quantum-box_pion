@@ -8,7 +8,7 @@ use crate::change::{ChangeSet, FileKind, RepoPath};
 use crate::git::ChangedLine;
 use crate::lockfile::LockChange;
 use crate::manifest::ManifestChange;
-use crate::scenario::Scenario;
+use crate::scenario::{self, Scenario, ScenarioDiagnostic};
 use crate::symbols::{ReferenceGraph, SymbolId, TestName};
 use crate::workspace::{Activation, Dependency, PackageName, WorkspaceError, WorkspaceGraph};
 
@@ -78,6 +78,14 @@ pub struct CratePlan {
     /// Empty when the default features are enough.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub features: BTreeSet<String>,
+    /// Individually traceable candidates when the complete selection is All.
+    /// Consumers may run these as a partial check without satisfying the plan.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub traced_tests: BTreeSet<TestName>,
+    /// One reference path per traced test, from the changed
+    /// definition to the test's definition.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub test_paths: BTreeMap<TestName, Vec<SymbolId>>,
 }
 
 /// Why an API scenario was selected.
@@ -91,6 +99,8 @@ pub enum ScenarioReason {
         changed: SymbolId,
         handler: SymbolId,
     },
+    /// The route's path constant or the definition registering it changed.
+    RouteRegistrationChanged { symbol: SymbolId },
     /// The crate under test runs all its tests, so the change could not be
     /// traced to handlers.
     CrateNotNarrowed { package: PackageName },
@@ -106,6 +116,10 @@ pub struct TestPlan {
     pub crates: BTreeMap<PackageName, CratePlan>,
     /// API scenarios to run. Scenarios not listed are skipped.
     pub scenarios: BTreeMap<RepoPath, Vec<ScenarioReason>>,
+    /// Untraced requests grouped by cause, including from scenarios this
+    /// change did not select. Most affected scenarios come first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenario_diagnostics: Vec<ScenarioDiagnostic>,
     /// Changed files no rule covers. They select no test; a caller that gates
     /// a deployment on this plan should treat a non-empty list as a failure.
     pub uncovered: Vec<RepoPath>,
@@ -116,6 +130,12 @@ pub struct TestPlan {
 pub struct Narrowing<'a> {
     pub symbols: &'a ReferenceGraph,
     pub lines: &'a BTreeMap<RepoPath, Vec<ChangedLine>>,
+}
+
+#[derive(Default)]
+struct ReachedTests {
+    paths: BTreeMap<TestName, Vec<SymbolId>>,
+    reasons: BTreeSet<Reason>,
 }
 
 /// Builds a [`TestPlan`]. Each optional input narrows the plan further;
@@ -221,8 +241,9 @@ impl<'a> Planner<'a> {
                 }
                 FileKind::Outside => uncovered.push(path.clone()),
                 FileKind::RustSource { package } if self.narrowing.is_some() => {
-                    match self.attribute(path) {
-                        Ok(symbols) => {
+                    let (symbols, fallback) = self.attribute(path);
+                    match fallback {
+                        None => {
                             let only_tests = symbols.iter().all(|symbol| {
                                 self.narrowing
                                     .as_ref()
@@ -232,9 +253,8 @@ impl<'a> Planner<'a> {
                                 production_crates.insert(package.clone());
                             }
                             narrowed_crates.insert(package.clone());
-                            changed_symbols.extend(symbols);
                         }
-                        Err(cause) => {
+                        Some(cause) => {
                             origins.insert(package.clone());
                             whole
                                 .entry(package.clone())
@@ -242,6 +262,7 @@ impl<'a> Planner<'a> {
                                 .insert(Reason::FellBack { cause });
                         }
                     }
+                    changed_symbols.extend(symbols);
                 }
                 FileKind::RustSource { package }
                 | FileKind::CrateManifest { package }
@@ -284,24 +305,26 @@ impl<'a> Planner<'a> {
             }
         }
 
-        // Tests reached through the reference graph, in crates that do not
-        // already run everything.
-        let reached = match &self.narrowing {
-            Some(narrowing) => narrowing.symbols.affected_by(&changed_symbols),
-            None => BTreeMap::new(),
-        };
-        let mut tests: BTreeMap<PackageName, (BTreeSet<TestName>, BTreeSet<Reason>)> =
-            BTreeMap::new();
+        // Keep traced tests even when their crate also has to run in full.
+        let reached = self
+            .narrowing
+            .as_ref()
+            .map(|narrowing| narrowing.symbols.trace_affected_by(&changed_symbols))
+            .unwrap_or_default();
+        let mut tests: BTreeMap<PackageName, ReachedTests> = BTreeMap::new();
         if let Some(narrowing) = &self.narrowing {
-            for (symbol, origin) in &reached {
+            for (symbol, origin) in reached.origins() {
                 let Some(test) = narrowing.symbols.test(symbol) else {
                     continue;
                 };
                 match &test.name {
                     Some(name) => {
-                        let (names, reasons) = tests.entry(test.package.clone()).or_default();
-                        names.insert(name.clone());
-                        reasons.insert(Reason::Reaches {
+                        let traced = tests.entry(test.package.clone()).or_default();
+                        traced
+                            .paths
+                            .entry(name.clone())
+                            .or_insert_with(|| reached.path_to(symbol));
+                        traced.reasons.insert(Reason::Reaches {
                             changed: origin.clone(),
                         });
                     }
@@ -318,20 +341,23 @@ impl<'a> Planner<'a> {
             }
         }
 
-        let scenarios =
-            self.select_scenarios(changes, &whole, &origins, &production_crates, &reached)?;
+        let scenario_origins = if self.scenarios.is_empty() {
+            BTreeMap::new()
+        } else {
+            reached
+                .origins()
+                .map(|(symbol, origin)| (symbol.clone(), origin.clone()))
+                .collect()
+        };
+        let scenarios = self.select_scenarios(
+            changes,
+            &whole,
+            &origins,
+            &production_crates,
+            &scenario_origins,
+        )?;
 
         let mut crates = BTreeMap::new();
-        for (package, (names, reasons)) in tests {
-            if !whole.contains_key(&package) {
-                let plan = CratePlan {
-                    selection: Selection::Tests(names),
-                    reasons: reasons.into_iter().collect(),
-                    features: BTreeSet::new(),
-                };
-                crates.insert(package, plan);
-            }
-        }
         for (package, reasons) in whole {
             let features = reasons
                 .iter()
@@ -342,16 +368,30 @@ impl<'a> Planner<'a> {
                 .flatten()
                 .cloned()
                 .collect();
+            let traced = tests.remove(&package).unwrap_or_default();
             let plan = CratePlan {
                 selection: Selection::All,
                 reasons: reasons.into_iter().collect(),
                 features,
+                traced_tests: traced.paths.keys().cloned().collect(),
+                test_paths: traced.paths,
+            };
+            crates.insert(package, plan);
+        }
+        for (package, traced) in tests {
+            let plan = CratePlan {
+                selection: Selection::Tests(traced.paths.keys().cloned().collect()),
+                reasons: traced.reasons.into_iter().collect(),
+                features: BTreeSet::new(),
+                traced_tests: BTreeSet::new(),
+                test_paths: traced.paths,
             };
             crates.insert(package, plan);
         }
         Ok(TestPlan {
             crates,
             scenarios,
+            scenario_diagnostics: scenario::diagnostics(self.scenarios),
             uncovered,
         })
     }
@@ -429,14 +469,21 @@ impl<'a> Planner<'a> {
     }
 
     /// The definitions the changed lines of `path` belong to.
-    fn attribute(&self, path: &RepoPath) -> Result<BTreeSet<SymbolId>, FallbackCause> {
-        let not_in_index = || FallbackCause::NotInIndex { path: path.clone() };
-        let narrowing = self.narrowing.as_ref().ok_or_else(not_in_index)?;
-        if !narrowing.symbols.has_file(path) {
-            return Err(not_in_index());
-        }
-        let lines = narrowing.lines.get(path).ok_or_else(not_in_index)?;
+    fn attribute(&self, path: &RepoPath) -> (BTreeSet<SymbolId>, Option<FallbackCause>) {
         let mut symbols = BTreeSet::new();
+        let Some((narrowing, lines)) = self.narrowing.as_ref().and_then(|narrowing| {
+            narrowing
+                .lines
+                .get(path)
+                .filter(|_| narrowing.symbols.has_file(path))
+                .map(|lines| (narrowing, lines))
+        }) else {
+            return (
+                symbols,
+                Some(FallbackCause::NotInIndex { path: path.clone() }),
+            );
+        };
+        let mut fallback = None;
         for changed in lines {
             let mut owners = narrowing.symbols.definitions_at_line(path, changed.line);
             // A change between two lines is inside a definition only when
@@ -448,13 +495,13 @@ impl<'a> Planner<'a> {
             if !owners.is_empty() {
                 symbols.extend(owners.into_iter().cloned());
             } else if !is_blank_or_comment(changed) {
-                return Err(FallbackCause::OutsideDefinitions {
+                fallback.get_or_insert_with(|| FallbackCause::OutsideDefinitions {
                     path: path.clone(),
                     line: changed.line + 1,
                 });
             }
         }
-        Ok(symbols)
+        (symbols, fallback)
     }
 
     fn select_scenarios(
@@ -489,6 +536,13 @@ impl<'a> Planner<'a> {
                     reasons.insert(ScenarioReason::Reaches {
                         changed: origin.clone(),
                         handler: handler.clone(),
+                    });
+                }
+            }
+            for symbol in &scenario.path_definitions {
+                if reached.get(symbol) == Some(symbol) {
+                    reasons.insert(ScenarioReason::RouteRegistrationChanged {
+                        symbol: symbol.clone(),
                     });
                 }
             }
@@ -554,6 +608,12 @@ impl TestPlan {
     ) {
         self.crates.retain(|package, _| crates.contains(package));
         self.scenarios.retain(|scenario, _| keep_scenario(scenario));
+        for diagnostic in &mut self.scenario_diagnostics {
+            diagnostic.scenarios.retain(&keep_scenario);
+        }
+        self.scenario_diagnostics
+            .retain(|diagnostic| !diagnostic.scenarios.is_empty());
+        ScenarioDiagnostic::sort(&mut self.scenario_diagnostics);
     }
 
     /// The selection as arguments for `cargo test`, one list per invocation,
@@ -726,6 +786,8 @@ mod tests {
         CratePlan {
             selection,
             reasons: Vec::new(),
+            traced_tests: BTreeSet::new(),
+            test_paths: BTreeMap::new(),
             features: features
                 .iter()
                 .map(|feature| (*feature).to_owned())

@@ -1,0 +1,473 @@
+# Using pion
+
+[Project overview](../README.md) · [GitHub Actions](ci.md) · [Design notes](design.md)
+
+[Install](#install) · [Plan and run tests](#plan-and-run-tests) ·
+[Output formats](#output-formats) · [Audit a full run](#checking-the-selection)
+
+## Install
+
+### Release binaries
+
+Each release has prebuilt binaries for Linux (x86_64 and aarch64) and macOS
+(Apple silicon), with a `SHA256SUMS` file. The install script verifies every
+download against it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quantum-box/pion/v0.1.7/scripts/install.sh \
+  | PION_VERSION=v0.1.7 sh
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `PION_VERSION` | Release to install, such as `v0.1.7`. Default: `latest` |
+| `PION_INSTALL_DIR` | Where the binaries go. Default: `$CARGO_HOME/bin` or `~/.cargo/bin` when `CARGO_HOME` is unset |
+| `PION_RUSTC_NIGHTLY` | Also install `pion-rustc` built for this nightly, such as `nightly-2026-06-04` |
+
+On Linux, `cargo-pion` is statically linked. `pion-rustc` loads the compiler's
+own library, so it must match the nightly that builds your workspace. See
+[the release toolchains](../driver/toolchains.txt) and
+[how to build the wrapper](#references-from-the-compiler).
+
+### In GitHub Actions
+
+```yaml
+- uses: quantum-box/pion@42be845a7d469105f1bc3a8457557db83b7271a4 # v0.1.7
+  id: pion
+  with:
+    version: v0.1.7
+    rustc-nightly: nightly-2026-06-04   # omit to install cargo-pion only
+
+- run: rustup toolchain install nightly-2026-06-04 --profile minimal
+
+# Record references during the workspace check
+- run: cargo +nightly-2026-06-04 check --workspace --all-targets
+  env:
+    RUSTC_WORKSPACE_WRAPPER: ${{ steps.pion.outputs.pion-rustc }}
+    PION_REFS_DIR: ${{ runner.temp }}/pion-refs
+
+- run: cargo pion plan --base "$BASE_SHA" --refs "$RUNNER_TEMP/pion-refs" --format github-matrix
+```
+
+The action is listed as Setup pion on GitHub Marketplace. A release tag
+installs that release by default. [Setup pion on GitHub Marketplace](https://github.com/marketplace/actions/setup-pion).
+
+```yaml
+- uses: quantum-box/pion@v0.1.7
+```
+
+For a workflow that guards a deployment, pin the action to a commit and
+`version` to a tag instead, as above, so that nothing can change what the
+workflow runs without a change in the workflow.
+
+Run pion once, in a job at the start, and let every other job read its
+outputs. [The CI guide](ci.md) shows that layout.
+
+Set `RUSTC_WORKSPACE_WRAPPER` only on the commands that build with the
+nightly the wrapper was made for. It loads that compiler's library and cannot
+start under another toolchain, which makes every cargo command fail,
+`cargo metadata` included.
+
+### From source
+
+Building the CLI requires Rust 1.98 or later.
+
+```bash
+cargo install --locked --git https://github.com/quantum-box/pion cargo-pion
+```
+
+Building an index with `cargo pion index` needs `rust-analyzer` on the `PATH`
+(`rustup component add rust-analyzer`), and `cargo pion run` needs
+[cargo-nextest](https://nexte.st).
+
+## Plan and run tests
+
+```bash
+# Crate level: changes in the working tree since a revision
+cargo pion plan --base origin/main
+
+# Changes between two revisions
+cargo pion plan --base v1.2.0 --head v1.3.0
+
+# Inside crates: build the index of the working tree, then plan with it
+cargo pion index
+cargo pion plan --base origin/main --scip target/pion/index.scip
+
+# Include API scenarios
+cargo pion plan --base origin/main --scip target/pion/index.scip \
+  --scenarios api/tests/scenarios
+
+# Run the selected tests with nextest
+cargo pion run --base origin/main --scip target/pion/index.scip -- --no-fail-fast
+```
+
+## Reuse an index in CI
+
+Building the index is the slow part: rust-analyzer analyses the whole
+workspace, and there is no incremental mode. On a workspace of 172 crates it
+took 26 minutes and 19 GB of memory, and the index was 344 MB. Planning with
+that index takes a few seconds.
+
+So build the index once per commit of the main branch, in CI, and plan every
+change against the index of its base:
+
+```bash
+# In CI, for each commit on main: build and store the index
+cargo pion index --output index.scip
+
+# For a change: fetch the index of the merge base, then
+cargo pion plan --base "$MERGE_BASE" --scip index.scip --scip-revision base
+```
+
+With `--scip-revision base` a changed line is attributed to the definition
+that held it before the change. Code that is new in the change is reached
+through the existing lines that had to change to call it; a new item added
+between existing items falls back to the whole crate.
+
+The default, `--scip-revision head`, expects an index of the working tree.
+
+## References from the compiler
+
+The index can be skipped altogether. `driver/` holds `pion-rustc`, a rustc
+wrapper that records which definition refers to which while the workspace
+compiles:
+
+```bash
+# Once: build the wrapper with the nightly the workspace builds with
+rustup component add rustc-dev llvm-tools --toolchain "$NIGHTLY"
+cargo +"$NIGHTLY" build --release --manifest-path driver/Cargo.toml
+
+# Whenever the workspace is checked anyway
+RUSTC_WORKSPACE_WRAPPER=/path/to/pion-rustc PION_REFS_DIR="$PWD/target/pion/refs" \
+  cargo +"$NIGHTLY" check --workspace --all-targets
+
+cargo pion plan --base origin/main --refs target/pion/refs
+```
+
+cargo recompiles only what changed, so the records are brought up to date by
+the compile that happens anyway. On the 172-crate workspace a full check took
+130 s without the wrapper and 120 s with it; the recording itself added up to
+15 s across all crates. Compare 26 minutes and 19 GB for the index.
+
+The compiler also knows what an index cannot show:
+
+- Code a macro generated. A derived impl is a definition like any other, so a
+  call that goes through it is followed, and a change to the `#[derive(...)]`
+  line belongs to it.
+- The impl a trait call runs, whenever the type is known. Only calls through a
+  generic parameter or `dyn Trait` fall back to the trait method.
+- The impl a standard-library function runs through its bounds. The body of
+  `str::parse` is not recorded, but its `F: FromStr` bound, with the type the
+  call picks, names `<Limit as FromStr>::from_str`.
+
+The costs: the wrapper uses the compiler's internal API, so it is tied to one
+nightly toolchain and needs fixing when that is bumped; and the records are
+large (851 MB of JSON for that workspace). If recording a crate fails, the
+wrapper runs the untouched rustc instead, so the build is unaffected, and
+leaves a marker; pion then runs all tests of that crate whenever a change
+touches it or something it depends on.
+
+## What would run if this line changed
+
+```bash
+cargo pion impact --scip target/pion/index.scip crates/auth/src/token.rs:42
+```
+
+The command prints one JSON object per `path:line` with the number of crates, tests and
+scenarios a change there selects, next to what the crate-level plan would
+run. Use it to see how far a change to a given function spreads.
+
+## Output formats
+
+`--format` chooses what `plan` prints:
+
+| Format | Output |
+| --- | --- |
+| `text` (default) | Crates, tests and scenarios, with the reason for each |
+| `json` | The whole plan |
+| `nextest` | A filterset for `cargo nextest run -E` |
+| `packages` | The selected crates, one per line |
+| `github-matrix` | `{"include":[{"package":…,"filterset":…,"features":[…]}]}` for a GitHub Actions matrix, one job per crate |
+| `scenarios` | The selected scenario files, one per line |
+| `github-output` | `key=value` lines for `$GITHUB_OUTPUT`: everything later jobs need, from one run |
+| `github-summary` | Markdown for `$GITHUB_STEP_SUMMARY`: selection counts, reasons, example reference paths, and uncovered files |
+| `cargo-test` | Arguments for `cargo test`, one invocation per line, for workspaces without nextest |
+
+Some crates are selected with features: a `Cargo.lock` change that reaches
+them only through an optional dependency (see
+[How a change spreads](#how-a-change-spreads)). `text` names the features on
+the crate and the reason, `json` keeps them in each crate's `features`,
+`github-matrix` gives each entry its `features` as `<crate>/<feature>`,
+`github-output` adds a `features` array, and `cargo-test` and `cargo pion run`
+add `--features`. A filterset cannot say how to build, so `nextest` prints
+the features to standard error for you to pass on.
+
+With `cargo-test`, the first line names the crates that run every test, and
+the second the crates that run some, followed by `-- --exact` and the test
+names; either ends its crate list with `--features` when a crate needs some.
+Put your own cargo arguments before each line:
+
+```bash
+cargo pion plan --base "$BASE" --refs "$REFS" --format cargo-test |
+  while read -r selection; do
+    # Unquoted on purpose: one line holds several arguments.
+    cargo test --locked --no-fail-fast $selection
+  done
+```
+
+## Testing one deployable
+
+`--for-package api` keeps only the tests of the crates `api` is built from:
+itself and its normal and build dependencies, and the scenarios that belong
+to one of them. Use it before deploying one binary of a workspace that has
+several: a test of a crate the binary does not contain says nothing about
+that deployment.
+
+What `api` is built from is judged as it ships: with its default features,
+and the features those turn on in its dependencies. An optional dependency
+nothing turns on is not part of the binary. So a `Cargo.lock` change to a
+package `api` does not ship selects nothing, and a crate is selected with a
+feature only when `api`'s build turns that feature on. A crate that is
+selected for another reason, such as a changed file, is selected as before.
+With several `--for-package`, the binaries' features are taken together.
+Without `--for-package`, a lock change selects every crate that some
+feature of its own can build the package with (see
+[How a change spreads](#how-a-change-spreads)).
+
+```bash
+cargo pion plan --base "$LAST_DEPLOYED" --for-package api --format cargo-test
+```
+
+## Check whether a change reaches a deployable
+
+`cargo pion reach` answers a different question from `plan`: does the change
+alter the binary built from this crate? It follows the crate's normal and
+build dependencies only, built with its default features, and leaves out the
+parts of a crate that are never shipped.
+
+```bash
+cargo pion reach --base "$LAST_DEPLOYED" --package api --package worker --format json
+```
+
+```json
+{
+  "packages": {
+    "api": { "reached": true, "reasons": [{ "reason": "file_changed", "path": "core/src/token.rs", "package": "core" }] },
+    "worker": { "reached": false, "reasons": [] }
+  },
+  "outside": ["deploy/api.Dockerfile"]
+}
+```
+
+| Changed file | Reaches the crate when |
+| --- | --- |
+| A file of a workspace crate | The binary is built from that crate, and the file is not under the crate's `tests/`, `benches/` or `examples/` |
+| `Cargo.lock` | The set of external packages the crate resolves with differs between the two revisions, in a package the binary is built with. A package behind an optional dependency the default features leave off does not count; one that is gone from the working tree's dependency graph does |
+| The root `Cargo.toml` | An entry of `[workspace.dependencies]` that differs names a package the binary is built from. A change to anything but that table and the member lists reaches every crate |
+| `rust-toolchain.toml`, `clippy.toml`, `.cargo/` | Always |
+| A file no workspace crate owns | Never. It is listed under `outside`, for the caller to match against its own rules (a Dockerfile, a workflow) |
+
+The decision is made per crate, not per definition: a change to any shipped
+file of a crate reaches every binary built from that crate.
+
+## Several formats from one plan
+
+Planning reads the whole reference graph. To get more than one format, plan
+once, save the plan, and render the others from it:
+
+```bash
+cargo pion plan --base "$BASE" --refs "$REFS" --format json > plan.json
+cargo pion render --plan plan.json --format cargo-test
+cargo pion render --plan plan.json --format scenarios
+cargo pion render --plan plan.json --format github-summary >> "$GITHUB_STEP_SUMMARY"
+```
+
+`github-summary` shows how many crates run in full and how many individual
+tests and API scenarios the plan selects. With a reference graph, the saved
+plan also carries one reference path from the changed definition to each test
+that Pion could trace. A path can include a type dependency, a trait or a route
+registration. The job summary shows a sample of the details. Save
+`plan.json` alongside it to inspect the full selection.
+
+`--deny-uncovered` exits with status 2 when a changed file is covered by no
+rule, for callers that gate a deployment on the plan.
+
+## Explore a workspace in 3D
+
+Install pion [from source](#from-source) and run this from a Git checkout of a
+Rust workspace.
+
+```bash
+cargo pion space
+```
+
+Open `target/pion/space.html` in a browser. The standalone page shows Cargo
+dependencies, transitive impact and shortest paths. Drill into a crate to
+browse its Rust files and view declarations and references in 3D.
+
+Pass a saved plan from the same workspace to open the test plan panel:
+
+```bash
+cargo pion space --plan plan.json
+```
+
+Choose a crate to review selection and fallback reasons. Expand a test to see
+its reference path, or select the crate in the 3D map. The panel also lists
+selected API scenarios and uncovered files.
+
+To resolve references across crates, use an index from the same working tree:
+
+```bash
+cargo pion index
+cargo pion space --scip target/pion/index.scip --output target/pion/space.html
+```
+
+To compare added and removed file dependencies, also pass
+`--base-scip path/to/head.scip`. Generate that index from a clean checkout
+of the current `HEAD` with the same rust-analyzer version and configuration,
+then choose the change review view in the map.
+
+Without an index, declaration references are same-name candidates within the
+crate. The HTML embeds the contents of Git-tracked Rust files from the working
+tree. It loads offline and contains source code, so share it only with people
+who can access that code.
+
+## How a change spreads
+
+### Between crates
+
+| Changed file | Tests selected |
+| --- | --- |
+| A file inside a crate (`.rs`, `Cargo.toml`, `build.rs`, SQL, fixtures, ...) | That crate, and every workspace crate that depends on it |
+| `Cargo.lock` | The crates that depend on a package the lockfile now resolves differently. When the way to the package goes through an optional dependency the crate's default features leave off, the crate is selected with the features of its own that turn it on, and a crate none of whose features do is not selected |
+| The root `Cargo.toml` | The crates built from a package whose `[workspace.dependencies]` entry differs. A change to the member lists alone selects nothing; a change to anything else (a profile, a patch, the resolver) selects every crate |
+| `rust-toolchain.toml`, `clippy.toml`, `.cargo/` | Every crate |
+| A file no workspace crate owns | None. The file is listed as not covered |
+
+A crate depends on another when its tests are built from it: through normal
+and build dependencies transitively, and through its own dev-dependencies. A
+dev-dependency does not pass on to the crate's dependents.
+
+`Cargo.lock` lists optional dependencies whatever features are on, so pion
+follows features to tell whether `cargo test -p <crate>` builds a package.
+If it does with the default features, nothing more is needed. If not, pion
+looks for one feature of the crate that turns the package on, taking the one
+that turns on the fewest features in all, and failing that, all its features
+together. A feature forwarded to another workspace crate
+(`evaluation = ["core/evaluation"]`) counts as the crate's own. The plan
+records these features, and the outputs that can say them pass them on as
+`--features <crate>/<feature>`.
+
+### Inside a crate (`--scip`)
+
+Each changed line of a `.rs` file is attributed to the definition that
+contains it. From there pion follows references backwards: whatever mentions
+a changed definition is affected, and so on, until it reaches test functions.
+
+| Situation | Rule |
+| --- | --- |
+| A call through `dyn Trait` or a generic | A change to an impl affects everything that refers to the trait method |
+| A struct field or enum variant changes | Everything that refers to the type is affected |
+| A changed line is outside every definition (an import, an attribute, an `impl` header, a macro call) | The crate runs all its tests, and so do its dependents |
+| The file is not in the index (new, deleted, not compiled) | Same |
+| An item is defined inside a function body (a mock in a test) | It belongs to that function: it cannot be named from outside |
+| A blank line or comment is added between items | Ignored |
+
+### API scenarios (`--scenarios`)
+
+A scenario file is a list of steps with a `request:` that has a `method:` and
+a `url:` (the format [muon](https://github.com/quantum-box/muon) runs).
+
+- A REST request is matched against the routes registered in the source as
+  `.route("/path", get(handler))`. A string literal bound to a constant in the
+  same file also works when the reference graph resolves that constant. The
+  scenario is selected when a handler it requests reaches a changed definition.
+- A GraphQL request is matched by name: a top-level field `createFeature` is
+  taken to be served by every method called `create_feature`.
+- A request that matches no route makes the scenario *untraced*: it is
+  selected whenever its crate is affected at all.
+- When the crate under test runs all its tests, all its scenarios run too.
+
+With `--format json`, the plan includes `scenario_diagnostics` when any
+scenarios are untraced. Each entry records a reason, the method and path
+when available, and the scenario files affected. Paths omit the scheme, host,
+query and fragment. Results include scenarios skipped by this change and are
+ordered by the number of distinct files per reason. Missing GraphQL resolvers
+include the field name, and incomplete requests preserve any fields read.
+Files that cannot be read and plans without a reference graph also have their
+own reasons. The GitHub summary and `pion space --plan` show these diagnostic
+groups alongside the selection.
+
+## Reference levels for function-body edits
+
+Install pion [from source](#from-source) to use the opt-in `--min-level` flag.
+The default `all` keeps all reference paths. `runtime` drops paths
+that reach a test only through OpenAPI metadata, such as a handler in
+`#[openapi(paths(...))]` or a registered router used solely through
+`get_openapi()`. It keeps paths through router registrations that can
+serve a request. `direct` also drops paths that require a recognized
+`OpenApiRouter.routes(routes!(...))` registration. It can miss tests that only
+reach a changed handler through HTTP dispatch, so use it for comparison
+against a full run. Unknown Rust syntax and references pion cannot classify
+keep their original behavior.
+
+Both refinements require `--scip-revision base` with a matching SCIP and
+changes strictly inside function bodies on both revisions. Other changes,
+compiler-recorded references, and plans with scenarios use `all`. Normal
+crate-level fallbacks still apply. This is static evidence about references
+and does not prove that a test executes a particular branch.
+
+```sh
+cargo pion plan --base "$BASE" --head "$HEAD" --scip "$SCIP" \
+  --scip-revision base --min-level runtime --format json > plan.json
+cargo pion audit --plan plan.json --junit full-results.xml
+```
+
+## Checking the selection
+
+Static analysis can miss dependencies introduced by macros, reflection, or
+global state. Configure nextest to write a JUnit report for your full-suite
+CI run. For the example below, add this to `.config/nextest.toml`.
+
+```toml
+[profile.ci.junit]
+path = "junit.xml"
+```
+
+```bash
+cargo pion plan --base "$BASE" --scip target/pion/index.scip --format json > plan.json
+cargo nextest run --profile ci
+cargo pion audit --plan plan.json --junit target/nextest/ci/junit.xml
+```
+
+`audit` lists the tests that failed in the full run but were not selected,
+and exits with status 1 when there are any.
+
+When the full run uses `cargo test` instead of nextest, pass its output with
+`--libtest`. A CI job log works as it is; with GitHub Actions the failed jobs
+are enough, since only failures can be misses:
+
+```bash
+gh run view "$RUN_ID" --log-failed > failed.log
+cargo pion audit --plan plan.json --libtest failed.log
+```
+
+## Benchmark
+
+This comparison simulates changes to 300 randomly sampled lines in a
+workspace with 172 crates and about 16,000 tests.
+
+| | rust-analyzer index | compiler records |
+| --- | --- | --- |
+| Changes that could be narrowed | 295 of 300 | 288 of 300 |
+| Tests selected for a change in non-test code: median | 5 | 9 |
+| ... 75th percentile | 65 | 70 |
+| ... 90th percentile | 328 | 487 |
+| ... worst case | 4,779 | 3,292 |
+| Changes in non-test code that reach no test | 86 of 222 | 61 of 220 |
+| API scenarios selected, median of 178 | 46 | 35 |
+| Crates the crate-level plan would run in full, median | 6 | 6 |
+
+The compiler records select somewhat more tests and leave fewer changes with
+no test at all: they follow calls the index cannot see. Neither has been
+checked against real failures yet.

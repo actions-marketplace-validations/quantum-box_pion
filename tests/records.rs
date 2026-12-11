@@ -139,6 +139,22 @@ fn a_method_body_selects_the_tests_and_scenarios_that_call_it() {
         ]
     );
     assert_eq!(scenarios(&plan), ["sign_in.yaml"]);
+    let (_, auth) = plan
+        .crates
+        .iter()
+        .find(|(package, _)| package.as_str() == "fx-auth")
+        .expect("auth is selected");
+    let path = auth
+        .test_paths
+        .values()
+        .next()
+        .expect("the selected test has a reference path");
+    assert!(path[0].as_str().ends_with("::is_expired"));
+    assert!(path.iter().any(|step| step.as_str().ends_with("::execute")));
+    assert!(
+        path.last()
+            .is_some_and(|step| step.as_str().ends_with("::rejects_expired_token"))
+    );
 }
 
 #[test]
@@ -191,6 +207,32 @@ fn a_call_made_by_derived_code_is_followed() {
     assert_eq!(
         selected(&plan),
         ["fx-core: config::tests::default_config_has_a_limit"]
+    );
+}
+
+#[test]
+fn an_impl_called_from_inside_a_standard_library_function_is_followed() {
+    // The test calls `"x".parse::<Limit>()`. `str::parse` runs
+    // `<Limit as FromStr>::from_str` in a body that is not recorded; its
+    // `F: FromStr` bound, with `F = Limit`, names the impl.
+    let plan = Fixture::load().plan_edit("core/src/config.rs", "format!(\"not a limit: {text}\")");
+
+    assert_eq!(
+        selected(&plan),
+        ["fx-core: config::tests::a_limit_is_parsed_from_text"]
+    );
+}
+
+#[test]
+fn a_call_to_a_method_the_standard_library_overrides_is_recorded() {
+    // `text.bytes().all(..)` runs `<Bytes<'_> as Iterator>::all`. Its
+    // arguments differ in shape from those of `Iterator::all`; following its
+    // bounds with the trait method's arguments crashed the recording.
+    let plan = Fixture::load().plan_edit("core/src/config.rs", "byte.is_ascii_digit()");
+
+    assert_eq!(
+        selected(&plan),
+        ["fx-core: config::tests::digits_are_recognised"]
     );
 }
 

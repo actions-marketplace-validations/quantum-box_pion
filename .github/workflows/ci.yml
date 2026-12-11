@@ -22,6 +22,53 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
+  shadow-selection:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install cargo-nextest
+        run: |
+          archive="$RUNNER_TEMP/cargo-nextest.tar.gz"
+          mkdir -p "$RUNNER_TEMP/pion-nextest"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.148/cargo-nextest-0.9.148-x86_64-unknown-linux-gnu.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 223ba936714cc861a9cdedad5a8eb664dfdd69d6fbdf6cea6aa8184f523290dc "$archive" |
+            sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pion-nextest" cargo-nextest
+          printf '%s\n' "$RUNNER_TEMP/pion-nextest" >> "$GITHUB_PATH"
+      - run: cargo build --locked --bin cargo-pion
+      - name: Compare selected and full test runs
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$(git merge-base "$PR_BASE" HEAD)"
+          python3 scripts/pion-shadow.py --base "$base" --pion "$PWD/target/debug/cargo-pion" \
+            --fixture-manifest tests/fixtures/workspace/Cargo.toml \
+            --out "$RUNNER_TEMP/pion-shadow" >> "$GITHUB_STEP_SUMMARY"
+      - name: Explain the selection
+        if: ${{ !cancelled() }}
+        run: |
+          plan="$RUNNER_TEMP/pion-shadow/plan.json"
+          if [[ -s "$plan" ]]; then
+            target/debug/cargo-pion pion render --plan "$plan" \
+              --format github-summary >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish the comparison
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pion-shadow
+          path: ${{ runner.temp }}/pion-shadow/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The install action, as a workflow would use it: release binaries, checked
   # against SHA256SUMS, then both of them run.
   install-action:
