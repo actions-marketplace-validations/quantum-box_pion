@@ -294,7 +294,7 @@ impl<'a> Planner<'a> {
             && !production.is_empty()
         {
             let handlers: BTreeSet<_> = self.scenarios.iter().flat_map(|s| &s.handlers).collect();
-            let mut covered = reached.leading_to(|symbol| {
+            let mut covered = reached.origins_leading_to(|symbol| {
                 narrowing.symbols.test(symbol).is_some() || handlers.contains(symbol)
             });
             // Route registrations select scenarios only when edited directly.

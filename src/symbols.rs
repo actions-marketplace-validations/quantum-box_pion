@@ -252,10 +252,18 @@ impl<'a> ReferenceReach<'a> {
 
     /// Walk the recorded edges backwards once. A test or handler can cover
     /// several edited definitions even when just one appears in its path.
-    pub(crate) fn leading_to(
+    pub(crate) fn origins_leading_to(
         &self,
         is_check: impl Fn(&SymbolId) -> bool,
     ) -> BTreeSet<&'a SymbolId> {
+        // With one edit, or several disjoint walks, each check has only
+        // one possible origin. Reuse it instead of visiting its path again.
+        if self.joins.is_empty() {
+            return self
+                .origins()
+                .filter_map(|(symbol, origin)| is_check(symbol).then_some(origin))
+                .collect();
+        }
         let mut pending: Vec<_> = self
             .previous
             .keys()
@@ -271,7 +279,9 @@ impl<'a> ReferenceReach<'a> {
                 }
             }
         }
-        seen.into_iter().map(|(symbol, _)| symbol).collect()
+        seen.into_iter()
+            .filter_map(|state| self.previous[&state].is_none().then_some(state.0))
+            .collect()
     }
 }
 
@@ -810,11 +820,46 @@ mod tests {
     }
 
     #[test]
+    fn coverage_follows_joined_cycles_but_stops_at_disconnected_edits() {
+        let a = symbol("a().");
+        let b = symbol("b().");
+        let c = symbol("c().");
+        let test = symbol("test().");
+        let mut graph = ReferenceGraph::default();
+        graph.affects(&a, &b);
+        graph.affects(&b, &a);
+        graph.affects(&b, &test);
+        // This branch is reachable from a, but c has no path to the test.
+        graph.affects(&a, &c);
+        let edits = BTreeSet::from([a.clone(), b.clone(), c]);
+        let reached = graph.trace_affected_by(&edits);
+        assert_eq!(
+            reached.origins_leading_to(|s| s == &test),
+            BTreeSet::from([&a, &b])
+        );
+    }
+
+    #[test]
+    fn alternative_macro_arms_cannot_substitute_for_a_missing_reference() {
+        let syntax = ReferenceSyntax::parse(
+            "struct A; struct B;
+             macro_rules! generate {
+                 (first, $f:ident) => { impl Convert for A { } };
+                 (second, $f:ident) => { impl Convert for B { } };
+             }
+             generate!(first, convert);",
+        );
+        // The token walker does not know which rule matched. A test for B
+        // cannot be evidence that the callback used by A has coverage.
+        assert!(syntax.macro_impls.is_empty());
+    }
+
+    #[test]
     fn macro_inputs_use_indexed_receivers_and_resolved_macro_identities() {
         let source = concat!(
             "use super::{Packet as Wire, Other};\n",
             "macro_rules! generate {\n",
-            "    (impl Ignore for Other {}) => {};\n",
+            "    (impl Ignore for Other {}) => { impl Convert for Wire {} };\n",
             "    ($($f:ident)*) => { $(impl Convert<$f> for Wire { })* };\n",
             "}\n",
             "/* α */ generate!(convert);\n",

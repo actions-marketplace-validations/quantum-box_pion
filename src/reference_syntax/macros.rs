@@ -66,20 +66,31 @@ pub(super) fn collect(items: &[Item], links: &mut Vec<MacroImpl>) {
             }
             Item::Macro(item) if item.mac.path.is_ident("macro_rules") => {
                 let Some(name) = &item.ident else { continue };
-                let mut targets = BTreeSet::new();
                 // Each rule has a matcher, an arrow and a transcriber.
                 // A receiver in the matcher alone says nothing about the
-                // code the macro emits.
-                let mut groups = item.mac.tokens.clone().into_iter().filter_map(|token| {
-                    if let TokenTree::Group(group) = token {
-                        Some(group.stream())
-                    } else {
-                        None
-                    }
-                });
-                while let Some(transcriber) = groups.nth(1) {
-                    literal_receivers(transcriber, &mut targets);
-                }
+                // code the macro emits. Without expanding the invocation
+                // we can only use receivers shared by all rules.
+                let targets = item
+                    .mac
+                    .tokens
+                    .clone()
+                    .into_iter()
+                    .filter_map(|token| match token {
+                        TokenTree::Group(group) => Some(group.stream()),
+                        _ => None,
+                    })
+                    .skip(1)
+                    .step_by(2)
+                    .map(|transcriber| {
+                        let mut receivers = BTreeSet::new();
+                        literal_receivers(transcriber, &mut receivers);
+                        receivers
+                    })
+                    .reduce(|mut common, receivers| {
+                        common.retain(|name| receivers.contains(name));
+                        common
+                    })
+                    .unwrap_or_default();
                 templates.insert(name.to_string(), (position(name.span().start()), targets));
             }
             // generate_impls!(callback); where the template literally names
