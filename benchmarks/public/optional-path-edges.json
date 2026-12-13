@@ -1,0 +1,436 @@
+{
+  "ripgrep": {
+    "path_rules": {
+      "prefixes": {
+        "crates/globset/": "globset",
+        "crates/grep/": "grep",
+        "crates/cli/": "grep-cli",
+        "crates/matcher/": "grep-matcher",
+        "crates/pcre2/": "grep-pcre2",
+        "crates/printer/": "grep-printer",
+        "crates/searcher/": "grep-searcher",
+        "crates/regex/": "grep-regex",
+        "crates/ignore/": "ignore",
+        "crates/core/": "ripgrep",
+        "tests/": "ripgrep"
+      },
+      "downstream": {
+        "globset": [
+          "globset",
+          "grep",
+          "grep-cli",
+          "ignore",
+          "ripgrep"
+        ],
+        "grep": [
+          "grep",
+          "ripgrep"
+        ],
+        "grep-cli": [
+          "grep",
+          "grep-cli",
+          "ripgrep"
+        ],
+        "grep-matcher": [
+          "grep",
+          "grep-matcher",
+          "grep-pcre2",
+          "grep-printer",
+          "grep-regex",
+          "grep-searcher",
+          "ripgrep"
+        ],
+        "grep-pcre2": [
+          "grep",
+          "grep-pcre2",
+          "ripgrep"
+        ],
+        "grep-printer": [
+          "grep",
+          "grep-printer",
+          "ripgrep"
+        ],
+        "grep-searcher": [
+          "grep",
+          "grep-printer",
+          "grep-searcher",
+          "ripgrep"
+        ],
+        "grep-regex": [
+          "grep",
+          "grep-printer",
+          "grep-regex",
+          "grep-searcher",
+          "ripgrep"
+        ],
+        "ignore": [
+          "ignore",
+          "ripgrep"
+        ],
+        "ripgrep": [
+          "ripgrep"
+        ]
+      }
+    },
+    "commits": [
+      {
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "base": "4a51093f78bfbef86d89275f4916fd6b6039fe9e",
+        "required_edges": 607,
+        "all_declared_edges": 607
+      },
+      {
+        "head": "b674410666d5aa3fd66c9d4683791ae811fe4fae",
+        "base": "0856f3971e9f0bd987282dfec64494e9e03e860d",
+        "required_edges": 494,
+        "all_declared_edges": 494
+      },
+      {
+        "head": "9c49a258944543082630246983b373525bb9f851",
+        "base": "574b20493bcf6f20c1aea43d4b3b9952fc3ee17f",
+        "required_edges": 603,
+        "all_declared_edges": 603
+      },
+      {
+        "head": "f831189dc54701fe93dd8764de2c28723e744293",
+        "base": "5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+        "required_edges": 1350,
+        "all_declared_edges": 1350
+      },
+      {
+        "head": "5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+        "base": "855d9d30b551261d82912556897d0df1fe33936e",
+        "required_edges": 657,
+        "all_declared_edges": 657
+      },
+      {
+        "head": "855d9d30b551261d82912556897d0df1fe33936e",
+        "base": "d225390134dcf45fbf8d928983aca7b4bd04eda5",
+        "required_edges": 678,
+        "all_declared_edges": 678
+      },
+      {
+        "head": "b7ff405419b89bdac46ddaa1a5237287e4356266",
+        "base": "109c400704e514fdc5cd951011b7354f3ef528a1",
+        "required_edges": 679,
+        "all_declared_edges": 679
+      },
+      {
+        "head": "109c400704e514fdc5cd951011b7354f3ef528a1",
+        "base": "13e024427a291fc90c1d7310d00b5f6218fe3aef",
+        "required_edges": 1057,
+        "all_declared_edges": 1057
+      },
+      {
+        "head": "13e024427a291fc90c1d7310d00b5f6218fe3aef",
+        "base": "96cc4fb8018301a75d2bae8dc14859cb12c67873",
+        "required_edges": 679,
+        "all_declared_edges": 679
+      },
+      {
+        "head": "96cc4fb8018301a75d2bae8dc14859cb12c67873",
+        "base": "4065a9e951fd820ef64818d77eb95de7163cbdf0",
+        "required_edges": 570,
+        "all_declared_edges": 570
+      },
+      {
+        "head": "4065a9e951fd820ef64818d77eb95de7163cbdf0",
+        "base": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+        "required_edges": 485,
+        "all_declared_edges": 485
+      },
+      {
+        "head": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+        "base": "a75574dea43e7d8a9ae8058d186081825dc7d8c9",
+        "required_edges": 570,
+        "all_declared_edges": 570
+      },
+      {
+        "head": "a75574dea43e7d8a9ae8058d186081825dc7d8c9",
+        "base": "4fc2543538913ca5f912e0c3a4c48267f6296f92",
+        "required_edges": 674,
+        "all_declared_edges": 674
+      },
+      {
+        "head": "f6e762317bc2482149f482edfa4175633e169293",
+        "base": "9b90d7c75615d819b08c182ec05a50384b4d2848",
+        "required_edges": 674,
+        "all_declared_edges": 674
+      },
+      {
+        "head": "4961cab7c2b31106e03b1925c1600d3f16582bf8",
+        "base": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+        "required_edges": 480,
+        "all_declared_edges": 480
+      },
+      {
+        "head": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+        "base": "248ec5d50573f25117ae3a65a74658f1870a6920",
+        "required_edges": 453,
+        "all_declared_edges": 453
+      }
+    ]
+  },
+  "regex": {
+    "path_rules": {
+      "prefixes": {
+        "regex-automata/": "regex-automata",
+        "regex-syntax/": "regex-syntax",
+        "regex-test/": "regex-test",
+        "regex-capi/": "rure",
+        "regex-cli/": "regex-cli",
+        "regex-lite/": "regex-lite",
+        "src/": "regex",
+        "tests/": "regex",
+        "testdata/": "regex"
+      },
+      "downstream": {
+        "regex-automata": [
+          "regex",
+          "regex-automata",
+          "regex-cli",
+          "rure"
+        ],
+        "regex-syntax": [
+          "regex",
+          "regex-automata",
+          "regex-cli",
+          "regex-syntax",
+          "rure"
+        ],
+        "regex-test": [
+          "regex",
+          "regex-automata",
+          "regex-lite",
+          "regex-test"
+        ],
+        "rure": [
+          "rure"
+        ],
+        "regex": [
+          "regex",
+          "regex-cli",
+          "rure"
+        ],
+        "regex-cli": [
+          "regex-cli"
+        ],
+        "regex-lite": [
+          "regex-cli",
+          "regex-lite"
+        ]
+      }
+    },
+    "commits": [
+      {
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "base": "07e44481dba45548c70cd3d4ef013b5d926d4ac7",
+        "required_edges": 493,
+        "all_declared_edges": 493
+      },
+      {
+        "head": "07e44481dba45548c70cd3d4ef013b5d926d4ac7",
+        "base": "4226f214c56e584304520adb9080bcc4c792390e",
+        "required_edges": 413,
+        "all_declared_edges": 413
+      },
+      {
+        "head": "09074fec1cce955225f12574772721fa547367cf",
+        "base": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+        "required_edges": 73,
+        "all_declared_edges": 73
+      },
+      {
+        "head": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+        "base": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+        "required_edges": 222,
+        "all_declared_edges": 493
+      },
+      {
+        "head": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+        "base": "aebad9d6ed11aa6af3500261f3f9e4dda2c90680",
+        "required_edges": 344,
+        "all_declared_edges": 344
+      },
+      {
+        "head": "aebad9d6ed11aa6af3500261f3f9e4dda2c90680",
+        "base": "e91a836a51b5c1328a0e6bc08a0962225150a42c",
+        "required_edges": 575,
+        "all_declared_edges": 575
+      },
+      {
+        "head": "e91a836a51b5c1328a0e6bc08a0962225150a42c",
+        "base": "11d0b6bcb986691c1caaeacc01bc47ff007c7852",
+        "required_edges": 344,
+        "all_declared_edges": 344
+      },
+      {
+        "head": "11d0b6bcb986691c1caaeacc01bc47ff007c7852",
+        "base": "6bfc01f3eecb6f3c6850b1cc264b98f57127b629",
+        "required_edges": 344,
+        "all_declared_edges": 344
+      },
+      {
+        "head": "6bfc01f3eecb6f3c6850b1cc264b98f57127b629",
+        "base": "95ef26be454ff837e67a8a89d1582d1094640cc4",
+        "required_edges": 343,
+        "all_declared_edges": 343
+      },
+      {
+        "head": "95ef26be454ff837e67a8a89d1582d1094640cc4",
+        "base": "b9c140df6c0c751ab02dc2f0d5ea28758981b75e",
+        "required_edges": 341,
+        "all_declared_edges": 341
+      },
+      {
+        "head": "b9c140df6c0c751ab02dc2f0d5ea28758981b75e",
+        "base": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+        "required_edges": 340,
+        "all_declared_edges": 340
+      },
+      {
+        "head": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+        "base": "1af206e293556fdf533994b3954ef434478e1ad8",
+        "required_edges": 222,
+        "all_declared_edges": 487
+      }
+    ]
+  },
+  "clap": {
+    "path_rules": {
+      "prefixes": {
+        "clap_bench/": "clap_bench",
+        "clap_builder/": "clap_builder",
+        "clap_lex/": "clap_lex",
+        "clap_derive/": "clap_derive",
+        "clap_complete/": "clap_complete",
+        "clap_complete_nushell/": "clap_complete_nushell",
+        "clap_mangen/": "clap_mangen",
+        "src/": "clap",
+        "tests/": "clap",
+        "examples/": "clap"
+      },
+      "downstream": {
+        "clap_bench": [
+          "clap_bench"
+        ],
+        "clap": [
+          "clap",
+          "clap_bench",
+          "clap_complete",
+          "clap_complete_nushell",
+          "clap_mangen"
+        ],
+        "clap_builder": [
+          "clap",
+          "clap_bench",
+          "clap_builder",
+          "clap_complete",
+          "clap_complete_nushell",
+          "clap_mangen"
+        ],
+        "clap_lex": [
+          "clap",
+          "clap_bench",
+          "clap_builder",
+          "clap_complete",
+          "clap_complete_nushell",
+          "clap_lex",
+          "clap_mangen"
+        ],
+        "clap_derive": [
+          "clap",
+          "clap_bench",
+          "clap_complete",
+          "clap_complete_nushell",
+          "clap_derive",
+          "clap_mangen"
+        ],
+        "clap_complete": [
+          "clap_complete",
+          "clap_complete_nushell"
+        ],
+        "clap_complete_nushell": [
+          "clap_complete_nushell"
+        ],
+        "clap_mangen": [
+          "clap_mangen"
+        ]
+      }
+    },
+    "commits": [
+      {
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "base": "54605ceeee4d932f169546a708444062f2b7cf4b",
+        "required_edges": 1380,
+        "all_declared_edges": 1380
+      },
+      {
+        "head": "ccc89b83875474399e9d9d70841163f6319d1a41",
+        "base": "4be56132cf7a5ef6e237409a13225a5829cb24e4",
+        "required_edges": 1411,
+        "all_declared_edges": 1411
+      },
+      {
+        "head": "6cde7384bc47913bdbf456cd2f0e3ebb94cb3557",
+        "base": "8ab46fe22b4aa5c3bd09cc0e6c3fe9a75fc178a8",
+        "required_edges": 1411,
+        "all_declared_edges": 1411
+      },
+      {
+        "head": "8542fea5f9bd1de89fcac7eeb5724b565743c6fb",
+        "base": "7f26a2553eaaa40eccb896fc39002292fd0ab981",
+        "required_edges": 1411,
+        "all_declared_edges": 1411
+      },
+      {
+        "head": "34430008f695f43d37364ce47cce5156febb1c52",
+        "base": "e6adcc21a6b4ea285bd646e977884c8d653841b7",
+        "required_edges": 96,
+        "all_declared_edges": 96
+      },
+      {
+        "head": "13f2db5072d600c11d8d6298e4e9ba53ffc6c1ab",
+        "base": "3304fead40c107f92f63daccf25af7b4f34ba709",
+        "required_edges": 1334,
+        "all_declared_edges": 1334
+      },
+      {
+        "head": "7b2ad34cfd8742757ebd9f5b3e9211cbb66f7c2f",
+        "base": "4380302f04d201aec21b67d2ca0f4d5cb5c01897",
+        "required_edges": 1220,
+        "all_declared_edges": 1220
+      },
+      {
+        "head": "a812461690d1ec08a8c14e5df7661588a150800a",
+        "base": "48ed7869b91addcfb485decf2b445c74bef00535",
+        "required_edges": 1324,
+        "all_declared_edges": 1324
+      },
+      {
+        "head": "48ed7869b91addcfb485decf2b445c74bef00535",
+        "base": "af3044228bd76a87a3f46a3c7c3343563c059527",
+        "required_edges": 96,
+        "all_declared_edges": 96
+      },
+      {
+        "head": "6982fb1c98c7247e38a6d4f04191b94e30497e7b",
+        "base": "39f514069e9227398fc3ebff6e1190fb2e206a26",
+        "required_edges": 1401,
+        "all_declared_edges": 1401
+      },
+      {
+        "head": "6689200988187587610dd66864c9df8e0823a560",
+        "base": "8e50ec891e30cd2af4f9a62a405a5b7ee31aac4f",
+        "required_edges": 30,
+        "all_declared_edges": 30
+      },
+      {
+        "head": "0b83f878fc82bc1e6d939067ea298e613216118e",
+        "base": "4a622b4340d5e1fffff60c0ecefdc6882f738159",
+        "required_edges": 9,
+        "all_declared_edges": 9
+      }
+    ]
+  }
+}

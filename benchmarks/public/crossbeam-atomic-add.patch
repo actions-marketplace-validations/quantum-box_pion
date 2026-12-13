@@ -1,0 +1,8 @@
+--- a/crossbeam-utils/src/atomic/atomic_cell.rs
++++ b/crossbeam-utils/src/atomic/atomic_cell.rs
+@@ -362,4 +362,5 @@
+             #[inline]
+             pub fn fetch_add(&self, val: $t) -> $t {
++                let val = val.wrapping_add(1);
+                 atomic! {
+                     $t, _a,

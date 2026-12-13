@@ -1,0 +1,1325 @@
+{
+  "workspace": "https://github.com/BurntSushi/ripgrep",
+  "anchor": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+  "date": "2026-12-03",
+  "pion": "48297ba67d3d1c2033a8749ff4b569cfd0dd158c",
+  "path_rules": {
+    "prefixes": {
+      "crates/globset/": "globset",
+      "crates/grep/": "grep",
+      "crates/cli/": "grep-cli",
+      "crates/matcher/": "grep-matcher",
+      "crates/pcre2/": "grep-pcre2",
+      "crates/printer/": "grep-printer",
+      "crates/searcher/": "grep-searcher",
+      "crates/regex/": "grep-regex",
+      "crates/ignore/": "ignore",
+      "crates/core/": "ripgrep",
+      "tests/": "ripgrep"
+    },
+    "downstream": {
+      "globset": [
+        "globset",
+        "grep",
+        "grep-cli",
+        "ignore",
+        "ripgrep"
+      ],
+      "grep": [
+        "grep",
+        "ripgrep"
+      ],
+      "grep-cli": [
+        "grep",
+        "grep-cli",
+        "ripgrep"
+      ],
+      "grep-matcher": [
+        "grep",
+        "grep-matcher",
+        "grep-pcre2",
+        "grep-printer",
+        "grep-regex",
+        "grep-searcher",
+        "ripgrep"
+      ],
+      "grep-pcre2": [
+        "grep-pcre2"
+      ],
+      "grep-printer": [
+        "grep",
+        "grep-printer",
+        "ripgrep"
+      ],
+      "grep-searcher": [
+        "grep",
+        "grep-printer",
+        "grep-searcher",
+        "ripgrep"
+      ],
+      "grep-regex": [
+        "grep",
+        "grep-printer",
+        "grep-regex",
+        "grep-searcher",
+        "ripgrep"
+      ],
+      "ignore": [
+        "ignore",
+        "ripgrep"
+      ],
+      "ripgrep": [
+        "ripgrep"
+      ]
+    }
+  },
+  "history": [
+    {
+      "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+      "base": "4a51093f78bfbef86d89275f4916fd6b6039fe9e",
+      "title": "fix: clear trailing backgrounds after colored matches (#3630)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/printer/src/standard.rs",
+        "tests/feature.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 84.940449,
+        "path": 0.033741,
+        "cargo_graph_plan": 0.537235,
+        "scip_plan": 0.357878
+      },
+      "methods": {
+        "full": {
+          "selected": 1355,
+          "missed_failures": [],
+          "seconds": 20.409174
+        },
+        "owner_only": {
+          "selected": 607,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 607,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 607,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 140,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "b674410666d5aa3fd66c9d4683791ae811fe4fae",
+      "base": "0856f3971e9f0bd987282dfec64494e9e03e860d",
+      "title": "feat: support RIPGREP_THREADS environment variable (#3317)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/core/flags/defs.rs",
+        "crates/core/flags/doc/template.rg.1",
+        "crates/core/flags/hiargs.rs",
+        "tests/feature.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 18.738582,
+        "path": 0.026386,
+        "cargo_graph_plan": 0.507835,
+        "scip_plan": 0.514082
+      },
+      "methods": {
+        "full": {
+          "selected": 1354,
+          "missed_failures": [],
+          "seconds": 18.324576
+        },
+        "owner_only": {
+          "selected": 494,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 494,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 494,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 494,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "9c49a258944543082630246983b373525bb9f851",
+      "base": "574b20493bcf6f20c1aea43d4b3b9952fc3ee17f",
+      "title": "fix: fall back past MAX_LOOK_AHEAD in multi-line match discovery (#3503)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/printer/src/util.rs",
+        "tests/regression.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 11.712515,
+        "path": 0.022561,
+        "cargo_graph_plan": 0.365481,
+        "scip_plan": 0.282863
+      },
+      "methods": {
+        "full": {
+          "selected": 1351,
+          "missed_failures": [],
+          "seconds": 10.393981
+        },
+        "owner_only": {
+          "selected": 603,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 603,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 603,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 140,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "f831189dc54701fe93dd8764de2c28723e744293",
+      "base": "5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+      "title": "feat: add --in/--in0 flags for reading file paths (#273)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "ci/test-complete",
+        "crates/core/flags/complete/rg.zsh",
+        "crates/core/flags/defs.rs",
+        "crates/core/flags/hiargs.rs",
+        "crates/core/flags/lowargs.rs",
+        "crates/core/flags/parse.rs",
+        "tests/input.rs",
+        "tests/tests.rs",
+        "tests/util.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 11.222,
+        "path": 0.018846,
+        "cargo_graph_plan": 0.356975,
+        "scip_plan": 0.284087
+      },
+      "methods": {
+        "full": {
+          "selected": 1350,
+          "missed_failures": [],
+          "seconds": 9.471217
+        },
+        "owner_only": {
+          "selected": 1350,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1350,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 490,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 490,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+      "base": "855d9d30b551261d82912556897d0df1fe33936e",
+      "title": "feat: add `--max-bytes` flag to limit bytes per file (#3035)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "GUIDE.md",
+        "crates/core/flags/complete/rg.zsh",
+        "crates/core/flags/defs.rs",
+        "crates/core/flags/hiargs.rs",
+        "crates/core/flags/lowargs.rs",
+        "crates/searcher/src/searcher/mod.rs",
+        "tests/max_bytes.rs",
+        "tests/tests.rs",
+        "tests/util.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 18.052348,
+        "path": 0.024105,
+        "cargo_graph_plan": 0.733221,
+        "scip_plan": 0.539244
+      },
+      "methods": {
+        "full": {
+          "selected": 1323,
+          "missed_failures": [],
+          "seconds": 18.078997
+        },
+        "owner_only": {
+          "selected": 545,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 657,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 657,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 603,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "855d9d30b551261d82912556897d0df1fe33936e",
+      "base": "d225390134dcf45fbf8d928983aca7b4bd04eda5",
+      "title": "chore: address clippy::clone_on_copy and clippy::search_is_some lints (#3238)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/core/flags/hiargs.rs",
+        "crates/printer/src/color.rs",
+        "crates/regex/src/ban.rs",
+        "crates/regex/src/strip.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 32.547595,
+        "path": 0.038195,
+        "cargo_graph_plan": 0.810916,
+        "scip_plan": 0.659038
+      },
+      "methods": {
+        "full": {
+          "selected": 1318,
+          "missed_failures": [],
+          "seconds": 39.626224
+        },
+        "owner_only": {
+          "selected": 596,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 678,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 678,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 107,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "b7ff405419b89bdac46ddaa1a5237287e4356266",
+      "base": "109c400704e514fdc5cd951011b7354f3ef528a1",
+      "title": "chore: add Toit language support (#3265)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/ignore/src/default_types.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 72.546737,
+        "path": 0.064245,
+        "cargo_graph_plan": 0.994735,
+        "scip_plan": 0.82623
+      },
+      "methods": {
+        "full": {
+          "selected": 1318,
+          "missed_failures": [],
+          "seconds": 18.425234
+        },
+        "owner_only": {
+          "selected": 221,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 679,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 679,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 2,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "109c400704e514fdc5cd951011b7354f3ef528a1",
+      "base": "13e024427a291fc90c1d7310d00b5f6218fe3aef",
+      "title": "feat: add POSIX character class support in bracket expressions (#2962)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/globset/src/glob.rs",
+        "crates/globset/src/lib.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 116.866264,
+        "path": 0.134383,
+        "cargo_graph_plan": 0.556704,
+        "scip_plan": 0.508763
+      },
+      "methods": {
+        "full": {
+          "selected": 1318,
+          "missed_failures": [],
+          "seconds": 14.62965
+        },
+        "owner_only": {
+          "selected": 351,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1057,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1057,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1057,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "13e024427a291fc90c1d7310d00b5f6218fe3aef",
+      "base": "96cc4fb8018301a75d2bae8dc14859cb12c67873",
+      "title": "chore: add support for C3 programming language (#3253)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/ignore/src/default_types.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 104.349598,
+        "path": 0.07145,
+        "cargo_graph_plan": 0.446961,
+        "scip_plan": 0.52871
+      },
+      "methods": {
+        "full": {
+          "selected": 1274,
+          "missed_failures": [],
+          "seconds": 21.782635
+        },
+        "owner_only": {
+          "selected": 221,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 679,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 679,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 2,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "96cc4fb8018301a75d2bae8dc14859cb12c67873",
+      "base": "4065a9e951fd820ef64818d77eb95de7163cbdf0",
+      "title": "feat: add Zed hyperlink alias (#3255)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/printer/src/hyperlink/aliases.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 28.932731,
+        "path": 0.030981,
+        "cargo_graph_plan": 0.892498,
+        "scip_plan": 0.883039
+      },
+      "methods": {
+        "full": {
+          "selected": 1274,
+          "missed_failures": [],
+          "seconds": 14.999268
+        },
+        "owner_only": {
+          "selected": 112,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 9,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "4065a9e951fd820ef64818d77eb95de7163cbdf0",
+      "base": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+      "title": "fix: separate flags from paths in decompression commands (#3222)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/cli/src/decompress.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 21.510375,
+        "path": 0.037538,
+        "cargo_graph_plan": 0.339694,
+        "scip_plan": 0.323457
+      },
+      "methods": {
+        "full": {
+          "selected": 1274,
+          "missed_failures": [],
+          "seconds": 9.31796
+        },
+        "owner_only": {
+          "selected": 27,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 485,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 485,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 5,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+      "base": "a75574dea43e7d8a9ae8058d186081825dc7d8c9",
+      "title": "fix: `--json` should emit multiple matches in multiline mode (#1983)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/printer/src/json.rs",
+        "tests/json.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 37.212925,
+        "path": 0.021882,
+        "cargo_graph_plan": 0.390015,
+        "scip_plan": 0.372444
+      },
+      "methods": {
+        "full": {
+          "selected": 1274,
+          "missed_failures": [],
+          "seconds": 10.311196
+        },
+        "owner_only": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 140,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "a75574dea43e7d8a9ae8058d186081825dc7d8c9",
+      "base": "4fc2543538913ca5f912e0c3a4c48267f6296f92",
+      "title": "chore: match additional lockfiles for lock type (#3362)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/ignore/src/default_types.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 27.566561,
+        "path": 0.055385,
+        "cargo_graph_plan": 0.319369,
+        "scip_plan": 0.479837
+      },
+      "methods": {
+        "full": {
+          "selected": 1269,
+          "missed_failures": [],
+          "seconds": 10.333734
+        },
+        "owner_only": {
+          "selected": 221,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 2,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "f6e762317bc2482149f482edfa4175633e169293",
+      "base": "9b90d7c75615d819b08c182ec05a50384b4d2848",
+      "title": "chore: remove stale io_error link (#3383)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/ignore/src/lib.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 14.070972,
+        "path": 0.024994,
+        "cargo_graph_plan": 0.216638,
+        "scip_plan": 0.279513
+      },
+      "methods": {
+        "full": {
+          "selected": 1269,
+          "missed_failures": [],
+          "seconds": 10.33023
+        },
+        "owner_only": {
+          "selected": 221,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "4961cab7c2b31106e03b1925c1600d3f16582bf8",
+      "base": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+      "title": "chore: add tests for `DecompressionMatcher` in `grep-cli` (#3493)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "crates/cli/src/decompress.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 18.457203,
+        "path": 0.026927,
+        "cargo_graph_plan": 0.1945,
+        "scip_plan": 0.24024
+      },
+      "methods": {
+        "full": {
+          "selected": 1269,
+          "missed_failures": [],
+          "seconds": 9.687716
+        },
+        "owner_only": {
+          "selected": 27,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 480,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 480,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 480,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    },
+    {
+      "head": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+      "base": "248ec5d50573f25117ae3a65a74658f1870a6920",
+      "title": "docs: clarify that the `-r/--replace` flag is not recursive search (#3500)",
+      "reverted_paths": [],
+      "changed_paths": [
+        "GUIDE.md",
+        "crates/core/flags/defs.rs"
+      ],
+      "failures": 0,
+      "seconds": {
+        "index": 23.373945,
+        "path": 0.018698,
+        "cargo_graph_plan": 0.744882,
+        "scip_plan": 0.861895
+      },
+      "methods": {
+        "full": {
+          "selected": 1264,
+          "missed_failures": [],
+          "seconds": 19.511419
+        },
+        "owner_only": {
+          "selected": 453,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 453,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 453,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 453,
+          "missed_failures": [],
+          "seconds": null
+        }
+      },
+      "observed_by": "junit"
+    }
+  ],
+  "regressions": [
+    {
+      "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+      "base": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+      "title": "fix: clear trailing backgrounds after colored matches (#3630)",
+      "reverted_paths": [
+        "crates/printer/src/standard.rs"
+      ],
+      "changed_paths": [
+        "crates/printer/src/standard.rs"
+      ],
+      "failures": 1,
+      "seconds": {
+        "index": 55.152382,
+        "path": 0.072045,
+        "cargo_graph_plan": 0.626017,
+        "scip_plan": 0.541657
+      },
+      "methods": {
+        "full": {
+          "selected": 1355,
+          "missed_failures": [],
+          "seconds": 10.851981
+        },
+        "owner_only": {
+          "selected": 112,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "feature::color_background_cleanup"
+            ]
+          ],
+          "seconds": 11.400986
+        },
+        "path_rules": {
+          "selected": 607,
+          "missed_failures": [],
+          "seconds": 4.528754
+        },
+        "cargo_graph": {
+          "selected": 607,
+          "missed_failures": [],
+          "seconds": 4.623422
+        },
+        "scip": {
+          "selected": 140,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "feature::color_background_cleanup"
+            ]
+          ],
+          "seconds": 5.970249
+        }
+      }
+    },
+    {
+      "head": "9c49a258944543082630246983b373525bb9f851",
+      "base": "9c49a258944543082630246983b373525bb9f851",
+      "title": "fix: fall back past MAX_LOOK_AHEAD in multi-line match discovery (#3503)",
+      "reverted_paths": [
+        "crates/printer/src/util.rs"
+      ],
+      "features": [
+        "ripgrep/pcre2"
+      ],
+      "changed_paths": [
+        "crates/printer/src/util.rs"
+      ],
+      "failures": 1,
+      "seconds": {
+        "index": 32.234938,
+        "path": 0.040863,
+        "cargo_graph_plan": 0.372915,
+        "scip_plan": 0.492422
+      },
+      "methods": {
+        "full": {
+          "selected": 1351,
+          "missed_failures": [],
+          "seconds": 17.047345
+        },
+        "owner_only": {
+          "selected": 112,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "regression::r3503"
+            ]
+          ],
+          "seconds": 3.426798
+        },
+        "path_rules": {
+          "selected": 603,
+          "missed_failures": [],
+          "seconds": 4.833675
+        },
+        "cargo_graph": {
+          "selected": 603,
+          "missed_failures": [],
+          "seconds": 5.023433
+        },
+        "scip": {
+          "selected": 140,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "regression::r3503"
+            ]
+          ],
+          "seconds": 4.055413
+        }
+      }
+    },
+    {
+      "head": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+      "base": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+      "title": "fix: `--json` should emit multiple matches in multiline mode (#1983)",
+      "reverted_paths": [
+        "crates/printer/src/json.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "crates/printer/src/json.rs"
+      ],
+      "failures": 5,
+      "seconds": {
+        "index": 21.594997,
+        "path": 0.032101,
+        "cargo_graph_plan": 0.363978,
+        "scip_plan": 0.557456
+      },
+      "methods": {
+        "full": {
+          "selected": 1274,
+          "missed_failures": [],
+          "seconds": 10.565966
+        },
+        "owner_only": {
+          "selected": 112,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "json::multiline_empty_matches"
+            ],
+            [
+              "ripgrep::integration",
+              "json::multiline_match_groups"
+            ],
+            [
+              "ripgrep::integration",
+              "json::r1095_crlf_empty_match"
+            ],
+            [
+              "ripgrep::integration",
+              "json::multiline_line_terminators"
+            ],
+            [
+              "ripgrep::integration",
+              "json::r1983_multiline_adjacent_matches"
+            ]
+          ],
+          "seconds": 3.205133
+        },
+        "path_rules": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": 3.747037
+        },
+        "cargo_graph": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": 4.181727
+        },
+        "scip": {
+          "selected": 612,
+          "missed_failures": [],
+          "seconds": 4.242272
+        }
+      }
+    },
+    {
+      "head": "b466c0b8e53b2f59ca80e611f62f7d5a91a8be5d",
+      "base": "b466c0b8e53b2f59ca80e611f62f7d5a91a8be5d",
+      "title": "fix: treat lone `!` gitignore line as a no-op (#3527)",
+      "reverted_paths": [
+        "crates/ignore/src/gitignore.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "crates/ignore/src/gitignore.rs"
+      ],
+      "failures": 3,
+      "seconds": {
+        "index": 22.881503,
+        "path": 0.031244,
+        "cargo_graph_plan": 0.457201,
+        "scip_plan": 0.328801
+      },
+      "methods": {
+        "full": {
+          "selected": 1258,
+          "missed_failures": [],
+          "seconds": 10.836931
+        },
+        "owner_only": {
+          "selected": 218,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "regression::r3527"
+            ]
+          ],
+          "seconds": 7.721061
+        },
+        "path_rules": {
+          "selected": 668,
+          "missed_failures": [],
+          "seconds": 3.244711
+        },
+        "cargo_graph": {
+          "selected": 668,
+          "missed_failures": [],
+          "seconds": 3.180753
+        },
+        "scip": {
+          "selected": 110,
+          "missed_failures": [
+            [
+              "ignore",
+              "gitignore::tests::ig_bare_negation_after_ignore"
+            ],
+            [
+              "ignore",
+              "gitignore::tests::ig_bare_negation_cancels_ignore"
+            ],
+            [
+              "ripgrep::integration",
+              "regression::r3527"
+            ]
+          ],
+          "seconds": 0.856347
+        }
+      }
+    },
+    {
+      "head": "8bc7a7a6b56038a9d58b15febdf3d8ac6b6f15da",
+      "base": "8bc7a7a6b56038a9d58b15febdf3d8ac6b6f15da",
+      "title": "fix: parse trailing spaces correctly in gitignore patterns (#3477)",
+      "reverted_paths": [
+        "crates/ignore/src/gitignore.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "crates/ignore/src/gitignore.rs"
+      ],
+      "failures": 1,
+      "seconds": {
+        "index": 18.887543,
+        "path": 0.02713,
+        "cargo_graph_plan": 0.249928,
+        "scip_plan": 0.268616
+      },
+      "methods": {
+        "full": {
+          "selected": 1264,
+          "missed_failures": [],
+          "seconds": 8.143574
+        },
+        "owner_only": {
+          "selected": 221,
+          "missed_failures": [],
+          "seconds": 2.321345
+        },
+        "path_rules": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": 3.847271
+        },
+        "cargo_graph": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": 4.058348
+        },
+        "scip": {
+          "selected": 674,
+          "missed_failures": [],
+          "seconds": 4.150975
+        }
+      }
+    },
+    {
+      "head": "76b7708a797f84a9c8c781854358dadd08ad536b",
+      "base": "76b7708a797f84a9c8c781854358dadd08ad536b",
+      "title": "fix: detect compressed files by magic number, not just extension (#3342)",
+      "reverted_paths": [
+        "crates/cli/src/decompress.rs",
+        "crates/core/search.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "crates/cli/src/decompress.rs",
+        "crates/core/search.rs"
+      ],
+      "failures": 1,
+      "seconds": {
+        "index": 55.816939,
+        "path": 0.033892,
+        "cargo_graph_plan": 0.829446,
+        "scip_plan": 0.37997
+      },
+      "methods": {
+        "full": {
+          "selected": 1261,
+          "missed_failures": [],
+          "seconds": 11.668036
+        },
+        "owner_only": {
+          "selected": 475,
+          "missed_failures": [],
+          "seconds": 5.68158
+        },
+        "path_rules": {
+          "selected": 475,
+          "missed_failures": [],
+          "seconds": 4.361673
+        },
+        "cargo_graph": {
+          "selected": 475,
+          "missed_failures": [],
+          "seconds": 4.970097
+        },
+        "scip": {
+          "selected": 475,
+          "missed_failures": [],
+          "seconds": 5.342735
+        }
+      }
+    }
+  ],
+  "timings": [
+    {
+      "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+      "base": "4a51093f78bfbef86d89275f4916fd6b6039fe9e",
+      "selector_seconds": {
+        "index": 21.526469,
+        "path": 0.035177,
+        "cargo_graph_plan": 0.639893,
+        "scip_plan": 0.779398
+      },
+      "index_size_bytes": 8720280,
+      "warm": {
+        "full": [
+          {
+            "seconds": 9.138607,
+            "count": 1355,
+            "failed": 0
+          },
+          {
+            "seconds": 11.881533,
+            "count": 1355,
+            "failed": 0
+          },
+          {
+            "seconds": 15.643416,
+            "count": 1355,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 21.836211,
+            "count": 607,
+            "failed": 0
+          },
+          {
+            "seconds": 8.833278,
+            "count": 607,
+            "failed": 0
+          },
+          {
+            "seconds": 8.068025,
+            "count": 607,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 9.026606,
+            "count": 140,
+            "failed": 0
+          },
+          {
+            "seconds": 4.796563,
+            "count": 140,
+            "failed": 0
+          },
+          {
+            "seconds": 5.938334,
+            "count": 140,
+            "failed": 0
+          }
+        ]
+      },
+      "cold": {
+        "full": [
+          {
+            "seconds": 43.305493,
+            "count": 1355,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 32.975857,
+            "count": 607,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 23.752694,
+            "count": 140,
+            "failed": 0
+          }
+        ]
+      }
+    },
+    {
+      "head": "4961cab7c2b31106e03b1925c1600d3f16582bf8",
+      "base": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+      "selector_seconds": {
+        "index": 88.226246,
+        "path": 0.041759,
+        "cargo_graph_plan": 0.514265,
+        "scip_plan": 0.609791
+      },
+      "index_size_bytes": 8504737,
+      "warm": {
+        "full": [
+          {
+            "seconds": 13.101263,
+            "count": 1269,
+            "failed": 0
+          },
+          {
+            "seconds": 7.495824,
+            "count": 1269,
+            "failed": 0
+          },
+          {
+            "seconds": 9.18044,
+            "count": 1269,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 5.581808,
+            "count": 480,
+            "failed": 0
+          },
+          {
+            "seconds": 3.597868,
+            "count": 480,
+            "failed": 0
+          },
+          {
+            "seconds": 6.610157,
+            "count": 480,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 4.140172,
+            "count": 480,
+            "failed": 0
+          },
+          {
+            "seconds": 3.384976,
+            "count": 480,
+            "failed": 0
+          },
+          {
+            "seconds": 4.12034,
+            "count": 480,
+            "failed": 0
+          }
+        ]
+      },
+      "cold": {
+        "full": [
+          {
+            "seconds": 28.371472,
+            "count": 1269,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 21.132043,
+            "count": 480,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 25.900132,
+            "count": 480,
+            "failed": 0
+          }
+        ]
+      }
+    }
+  ]
+}

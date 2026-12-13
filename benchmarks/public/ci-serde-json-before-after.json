@@ -1,0 +1,157 @@
+{
+  "workflow_run": "https://github.com/quantum-box/pion/actions/runs/47103673350",
+  "runner": "ubuntu-24.04 (x64)",
+  "pion_before": "26f021a42c4ab4ec72d15d111e87cbcff59efd05",
+  "pion_after": "844ac163073812d4b42dc0867677e92ac1bf0729",
+  "test_toolchain": "nightly-2026-06-04",
+  "nextest": "0.9.148",
+  "cases": [
+    {
+      "upstream_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/47103673350/job/144243684901",
+      "features": [
+        "serde_json/arbitrary_precision"
+      ],
+      "reverted_paths": [
+        "src/number.rs"
+      ],
+      "failing_test": [
+        "serde_json::test",
+        "test_number_from_value_precision"
+      ],
+      "scip_index_sha256": "e78b732a56ef735f38054e65261d30b9046c96a952037795f0f1103eda322f75",
+      "compiler_record_files": {
+        "before": 10,
+        "after": 10
+      },
+      "before": {
+        "full": {
+          "selected": 147,
+          "missed_failures": []
+        },
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": []
+        },
+        "scip": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ]
+        },
+        "compiler_refs": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ]
+        }
+      },
+      "after": {
+        "full": {
+          "selected": 147,
+          "missed_failures": []
+        },
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": []
+        },
+        "scip": {
+          "selected": 147,
+          "missed_failures": []
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": []
+        }
+      },
+      "scip_after_fallback": "no_runnable_references",
+      "compiler_after_reference_path": [
+        "serde_json::number::deserialize_any",
+        "serde_json::number::{impl#7}::deserialize_any",
+        "serde_core::de::Deserializer::deserialize_any",
+        "serde_json::number::{impl#4}::deserialize",
+        "serde_core::de::Deserialize::deserialize",
+        "test::test_parse_ok",
+        "test::test_number_from_value_precision#1",
+        "test::test_number_from_value_precision"
+      ]
+    },
+    {
+      "upstream_revision": "80a5406cceca26e72e94b150b2a22547230ac480",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/47103673350/job/144243685133",
+      "features": [],
+      "reverted_paths": [
+        "src/number.rs"
+      ],
+      "failing_test": [
+        "serde_json::test",
+        "test_partialeq_f32_out_of_range"
+      ],
+      "scip_index_sha256": "270029051adb6714948f58a91fbe7526c75112d69c1f7c4d14b412fdfdc89cc0",
+      "compiler_record_files": {
+        "before": 10,
+        "after": 10
+      },
+      "before": {
+        "full": {
+          "selected": 141,
+          "missed_failures": []
+        },
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": []
+        },
+        "scip": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ]
+        },
+        "compiler_refs": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ]
+        }
+      },
+      "after": {
+        "full": {
+          "selected": 141,
+          "missed_failures": []
+        },
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": []
+        },
+        "scip": {
+          "selected": 141,
+          "missed_failures": []
+        },
+        "compiler_refs": {
+          "selected": 26,
+          "missed_failures": []
+        }
+      },
+      "scip_after_fallback": "no_runnable_references",
+      "compiler_after_reference_path": [
+        "serde_json::number::{impl#3}::as_f32",
+        "serde_json::value::partial_eq::eq_f32",
+        "serde_json::value::partial_eq::{impl#46}::eq",
+        "test::test_partialeq_f32_out_of_range#1",
+        "test::test_partialeq_f32_out_of_range"
+      ]
+    }
+  ]
+}

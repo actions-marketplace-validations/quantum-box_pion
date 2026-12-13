@@ -1,4 +1,6 @@
-//! Syntax evidence for two kinds of OpenAPI registration in a SCIP graph.
+//! Syntax evidence for implicit trait calls, macros and OpenAPI registration.
+mod implementations;
+
 use proc_macro2::{LineColumn, Span};
 use syn::visit::{self, Visit};
 use syn::{Expr, Ident, Pat, UseTree};
@@ -33,12 +35,15 @@ fn range(start: Span, end: Span) -> Range {
 pub(crate) struct ReferenceSyntax {
     spans: Vec<(Range, ReferenceKind)>,
     imports_utoipa_routes: bool,
+    pub(crate) macro_impls: Vec<implementations::MacroImpl>,
+    pub(crate) format_impls: Vec<implementations::FormatImpl>,
 }
 
 impl ReferenceSyntax {
     pub(crate) fn parse(source: &str) -> Self {
         let mut syntax = Self::default();
         if let Ok(file) = syn::parse_file(source) {
+            implementations::collect(&file.items, &mut syntax);
             syntax.imports_utoipa_routes = file
                 .items
                 .iter()
@@ -47,16 +52,30 @@ impl ReferenceSyntax {
             // proc_macro2 columns count characters. SCIP's rust-analyzer
             // positions count UTF-8 bytes.
             let lines: Vec<_> = source.lines().collect();
-            for (span, _) in &mut syntax.spans {
-                for point in [&mut span.start, &mut span.end] {
-                    if let Some(line) = lines.get(point.line as usize) {
-                        point.column = line
-                            .char_indices()
+            let to_bytes = |point: &mut Position| {
+                if let Some(line) = lines.get(point.line as usize) {
+                    point.column =
+                        line.char_indices()
                             .nth(point.column as usize)
-                            .map_or(line.len(), |(byte, _)| byte)
-                            as u32;
-                    }
+                            .map_or(line.len(), |(byte, _)| byte) as u32;
                 }
+            };
+            for (span, _) in &mut syntax.spans {
+                to_bytes(&mut span.start);
+                to_bytes(&mut span.end);
+            }
+            for link in &mut syntax.macro_impls {
+                to_bytes(&mut link.invocation.start);
+                to_bytes(&mut link.invocation.end);
+                to_bytes(&mut link.receiver);
+                if let Some(definition) = &mut link.definition {
+                    to_bytes(definition);
+                }
+            }
+            for link in &mut syntax.format_impls {
+                to_bytes(&mut link.method);
+                to_bytes(&mut link.trait_name);
+                to_bytes(&mut link.receiver);
             }
         }
         syntax

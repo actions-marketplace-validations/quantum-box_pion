@@ -110,7 +110,7 @@ impl<'tcx> Collector<'tcx> {
         let callable = matches!(self.tcx.def_kind(target), DefKind::Fn | DefKind::AssocFn);
         self.affects
             .insert((to.clone(), id_of(self.tcx, owner.to_def_id())));
-        if !span.from_expansion() {
+        if !span.from_expansion() && !span.is_dummy() {
             let source_map = self.tcx.sess.source_map();
             let position = source_map.lookup_char_pos(span.lo());
             if let Some(file) = local_path(&position.file.name) {
@@ -263,19 +263,18 @@ impl<'tcx> Collector<'tcx> {
         // trait's default body mentions the trait method itself, and tying
         // the trait method to its impls would make every impl of a common
         // trait (`Default`, `From`) affect every other.
-        if kind == DefKind::AssocFn {
-            if let Some(declaration) = tcx.associated_item(global).trait_item_def_id() {
-                if declaration != global {
-                    self.affects.insert((id.clone(), id_of(tcx, declaration)));
-                }
-            }
+        if kind == DefKind::AssocFn
+            && let Some(declaration) = tcx.associated_item(global).trait_item_def_id()
+            && declaration != global
+        {
+            self.affects.insert((id.clone(), id_of(tcx, declaration)));
         }
         // The header of an impl or trait (its generics, bounds, the trait it
         // names) applies to every item inside it.
-        if let Some(parent) = tcx.opt_parent(global) {
-            if matches!(tcx.def_kind(parent), DefKind::Impl { .. } | DefKind::Trait) {
-                self.affects.insert((id_of(tcx, parent), id.clone()));
-            }
+        if let Some(parent) = tcx.opt_parent(global)
+            && matches!(tcx.def_kind(parent), DefKind::Impl { .. } | DefKind::Trait)
+        {
+            self.affects.insert((id_of(tcx, parent), id.clone()));
         }
 
         let hir_id = tcx.local_def_id_to_hir_id(def_id);
@@ -284,11 +283,27 @@ impl<'tcx> Collector<'tcx> {
         // `#[async_trait]`, the name in a `#[derive(...)]`, a `macro_rules!`
         // invocation. A change there is a change to what the macro
         // generated. Several generated items can share one such range.
-        let span = tcx.hir_span_with_body(hir_id).source_callsite();
-        let place = (!span.from_expansion()).then(|| self.lines(hir_id, span)).flatten();
+        let item_span = tcx.hir_span_with_body(hir_id);
+        // A change to a macro definition also affects the items it writes,
+        // including items from nested macro invocations.
+        let mut expansion = item_span;
+        while expansion.from_expansion() {
+            let data = expansion.ctxt().outer_expn_data();
+            if let Some(macro_id) = data.macro_def_id {
+                self.mention(macro_id, expansion);
+            }
+            expansion = data.call_site;
+        }
+        let span = item_span.source_callsite();
+        // Rustc gives the generated test harness entry point a dummy span.
+        // Looking that up would make a real edit on line one also change
+        // the harness and trigger an unnecessary whole-package fallback.
+        let place = (!span.from_expansion() && !span.is_dummy())
+            .then(|| self.lines(hir_id, span))
+            .flatten();
         let path = tcx.def_path(global).to_string_no_crate_verbose();
-        let test = is_test_descriptor(tcx, def_id, kind)
-            .then(|| path.trim_start_matches("::").to_owned());
+        let test =
+            is_test_descriptor(tcx, def_id, kind).then(|| path.trim_start_matches("::").to_owned());
         self.definitions.push(Definition {
             name: path.rsplit("::").next().unwrap_or("").to_owned(),
             id,
@@ -332,16 +347,24 @@ impl<'tcx> Collector<'tcx> {
 /// references into it say nothing about what a change affects.
 fn is_sysroot_crate(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
     const SYSROOT: [&str; 5] = ["core", "alloc", "std", "test", "proc_macro"];
-    SYSROOT.contains(&tcx.crate_name(def_id.krate).as_str())
+    // Cargo targets can have these names too. In particular, tests/test.rs
+    // is a crate named `test` and its own functions and descriptors matter.
+    !def_id.is_local()
+        && SYSROOT.contains(&tcx.crate_name(def_id.krate).as_str())
+        && tcx.used_crate_source(def_id.krate).paths().any(|path| {
+            tcx.sess
+                .opts
+                .sysroot
+                .all_paths()
+                .any(|root| path.starts_with(root))
+        })
 }
 
 /// The path of a file as cargo passed it to rustc: relative to the workspace
 /// root for workspace crates.
 fn local_path(name: &rustc_span::FileName) -> Option<String> {
     match name {
-        rustc_span::FileName::Real(real) => {
-            Some(real.local_path()?.to_string_lossy().into_owned())
-        }
+        rustc_span::FileName::Real(real) => Some(real.local_path()?.to_string_lossy().into_owned()),
         _ => None,
     }
 }
@@ -353,10 +376,32 @@ fn is_test_descriptor(tcx: TyCtxt<'_>, def_id: LocalDefId, kind: DefKind) -> boo
     if !matches!(kind, DefKind::Const { .. }) {
         return false;
     }
-    match tcx.type_of(def_id).skip_binder().kind() {
-        ty::Adt(adt, _) => tcx.def_path_str(adt.did()).ends_with("TestDescAndFn"),
-        _ => false,
+    if !matches!(tcx.type_of(def_id).skip_binder().kind(),
+        ty::Adt(adt, _) if tcx.def_path_str(adt.did()).ends_with("TestDescAndFn"))
+    {
+        return false;
     }
+    // --all-targets also compiles benchmarks with --test. Their descriptors
+    // contain StaticBenchFn and cannot satisfy a test selection.
+    let Some(body) = tcx.hir_maybe_body_owned_by(def_id) else {
+        return true;
+    };
+    let hir::ExprKind::Struct(_, fields, _) = body.value.kind else {
+        return true;
+    };
+    for field in fields {
+        if field.ident.name.as_str() == "testfn"
+            && let hir::ExprKind::Call(function, _) = field.expr.kind
+            && let hir::ExprKind::Path(hir::QPath::Resolved(_, path)) = function.kind
+            && path
+                .segments
+                .last()
+                .is_some_and(|s| s.ident.name.as_str() == "StaticBenchFn")
+        {
+            return false;
+        }
+    }
+    true
 }
 
 impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
@@ -399,7 +444,10 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
 
     fn visit_path(&mut self, path: &hir::Path<'tcx>, id: hir::HirId) {
         if let Res::Def(_, def_id) = path.res {
-            let span = path.segments.last().map_or(path.span, |segment| segment.ident.span);
+            let span = path
+                .segments
+                .last()
+                .map_or(path.span, |segment| segment.ident.span);
             self.mention_call(def_id, id, span);
         }
         intravisit::walk_path(self, path);
@@ -408,28 +456,33 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
     fn visit_qpath(&mut self, qpath: &'tcx hir::QPath<'tcx>, id: hir::HirId, _span: Span) {
         // `Type::function` and `<T as Trait>::function` are resolved by type
         // checking, not by name resolution.
-        if let (hir::QPath::TypeRelative(_, segment), Some(typeck)) = (qpath, self.typeck) {
-            if let Some(def_id) = typeck.qpath_res(qpath, id).opt_def_id() {
-                self.mention_call(def_id, id, segment.ident.span);
-            }
+        if let (hir::QPath::TypeRelative(_, segment), Some(typeck)) = (qpath, self.typeck)
+            && let Some(def_id) = typeck.qpath_res(qpath, id).opt_def_id()
+        {
+            self.mention_call(def_id, id, segment.ident.span);
         }
         intravisit::walk_qpath(self, qpath, id);
     }
 
     fn visit_expr(&mut self, expression: &'tcx hir::Expr<'tcx>) {
-        if let (hir::ExprKind::MethodCall(segment, ..), Some(typeck)) =
-            (&expression.kind, self.typeck)
+        let span = match &expression.kind {
+            hir::ExprKind::MethodCall(segment, ..) => Some(segment.ident.span),
+            // Overloaded binary operators are implicit method calls,
+            // including comparisons generated by assert_eq!/assert_ne!.
+            hir::ExprKind::Binary(operator, ..) => Some(operator.span),
+            _ => None,
+        };
+        if let (Some(span), Some(typeck)) = (span, self.typeck)
+            && let Some(def_id) = typeck.type_dependent_def_id(expression.hir_id)
         {
-            if let Some(def_id) = typeck.type_dependent_def_id(expression.hir_id) {
-                self.mention_call(def_id, expression.hir_id, segment.ident.span);
-            }
+            self.mention_call(def_id, expression.hir_id, span);
         }
         intravisit::walk_expr(self, expression);
     }
 }
 
 /// Writes the records of the crate being compiled into `directory`.
-pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
+pub fn write(tcx: TyCtxt<'_>, directory: &Path, suffix: &str) -> std::io::Result<()> {
     let started = std::time::Instant::now();
     let mut collector = Collector {
         tcx,
@@ -441,8 +494,7 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
     };
     tcx.hir_visit_all_item_likes_in_crate(&mut collector);
 
-    // One file per crate and kind of build, overwritten by each compile, so
-    // the directory always describes the latest build.
+    // Rebuilding the same Cargo unit replaces only that unit's references.
     let kind = if tcx.sess.opts.test {
         "test".to_owned()
     } else {
@@ -478,7 +530,11 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
             let _ = write!(json, ",\"test\":{}", quote(test));
         }
         if let Some((file, first, last)) = &definition.place {
-            let _ = write!(json, ",\"file\":{},\"first_line\":{first},\"last_line\":{last}", quote(file));
+            let _ = write!(
+                json,
+                ",\"file\":{},\"first_line\":{first},\"last_line\":{last}",
+                quote(file)
+            );
         }
         json.push('}');
     }
@@ -503,7 +559,14 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
     json.push_str("\n]\n}\n");
 
     std::fs::create_dir_all(directory)?;
-    std::fs::write(directory.join(format!("{crate_name}.{kind}.json")), json)
+    // An interrupted write must not leave half a JSON document for the planner.
+    let path = directory.join(format!("{crate_name}{suffix}.{kind}.json"));
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let result = std::fs::write(&temporary, json).and_then(|()| std::fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
 }
 
 /// A JSON string literal.

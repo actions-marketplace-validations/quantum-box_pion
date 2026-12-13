@@ -1,0 +1,1490 @@
+{
+  "runner": "ubuntu-24.04 x64 GitHub-hosted",
+  "rust_toolchain": "nightly-2026-06-04",
+  "cargo_nextest": "0.9.148",
+  "path_baseline": "declared required and optional workspace edges",
+  "projects": {
+    "crossbeam": {
+      "workspace": "https://github.com/crossbeam-rs/crossbeam",
+      "anchor": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+      "history": {
+        "job": {
+          "id": 47100258912,
+          "head": "1cc25a210e012ba2e650ede7c7bf8b10a4c0c389",
+          "run": "https://github.com/quantum-box/pion/actions/runs/47100258912",
+          "job_id": 144231838286,
+          "url": "https://github.com/quantum-box/pion/actions/runs/47100258912/job/144231838286",
+          "conclusion": "success"
+        },
+        "ranges": [
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "6fc50e552901123d1ad2169341f1441567da87c0",
+            "title": "once_lock: Ignore poisoning due to initializer panic (#1371)",
+            "sample_revision": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              "crossbeam-utils/src/sync/once_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": 19.85095379400002,
+              "path": 0.006316763000000947,
+              "cargo_graph_plan": 0.9220218769999917,
+              "scip_plan": 0.25134236600001714
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 63,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 11,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 11,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 619,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": 5.347697860000011,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.2959196689999999
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "826f5ab546398d1c3ef3df7e5f91ccd6451cc5f5",
+            "title": "channel: avoid panic when re-arming a tick channel with a huge duration (#1329)",
+            "sample_revision": "4de83c36dc89f87c44639d7826d8838baf3bcee1",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-utils/src/sync/once_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.002238419000008207,
+              "cargo_graph_plan": 0.08383035200000677,
+              "scip_plan": 0.2589751829999898
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 418,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 598,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 620,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.3169807859999878
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "5d869030ad2809cc8c564ad0cff454b0fec4a4f3",
+            "title": "epoch: Fix Local::pin to order previous critical section before reclamation on non-x86 (#1355)",
+            "sample_revision": "826f5ab546398d1c3ef3df7e5f91ccd6451cc5f5",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-epoch/src/internal.rs",
+              "crossbeam-epoch/tests/loom.rs",
+              "crossbeam-utils/src/sync/once_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0022173069999951167,
+              "cargo_graph_plan": 0.0858605169999862,
+              "scip_plan": 0.2635604170000079
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 590,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 611,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 664,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.31114099100000203
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "81ff7fe69e8c1d6d3323b4c521f46bb6049eeb18",
+            "title": "Temporarily disable flaky channel tests (#1370)",
+            "sample_revision": "dc34f84fe6f3bd2a0c3654ca38a1b0ba40a84cd4",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              ".github/workflows/release.yml",
+              "Cargo.toml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/tests/select.rs",
+              "crossbeam-channel/tests/select_macro.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-epoch/src/internal.rs",
+              "crossbeam-epoch/tests/loom.rs",
+              "crossbeam-utils/src/sync/once_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0023894589999997606,
+              "cargo_graph_plan": 0.09177526499999544,
+              "scip_plan": 0.2636769759999993
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.3136117200000115
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+            "title": "skiplist: reclaim upper-level nodes when dropping a list (#1344)",
+            "sample_revision": "81ff7fe69e8c1d6d3323b4c521f46bb6049eeb18",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              ".github/workflows/release.yml",
+              "Cargo.toml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/tests/select.rs",
+              "crossbeam-channel/tests/select_macro.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-epoch/src/internal.rs",
+              "crossbeam-epoch/tests/loom.rs",
+              "crossbeam-skiplist/src/base.rs",
+              "crossbeam-skiplist/tests/drop.rs",
+              "crossbeam-utils/src/sync/once_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0023979309999901943,
+              "cargo_graph_plan": 0.09018484999998577,
+              "scip_plan": 0.26660391499999037
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.3205357699999922
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+            "title": "utils: Fix ShardedLock::write documentation copied from read (#1292)",
+            "sample_revision": "c477320b486e7ad1186b43991c66f972fb3b5cba",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              ".github/workflows/release.yml",
+              "Cargo.toml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/tests/select.rs",
+              "crossbeam-channel/tests/select_macro.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-epoch/src/internal.rs",
+              "crossbeam-epoch/tests/loom.rs",
+              "crossbeam-skiplist/src/base.rs",
+              "crossbeam-skiplist/tests/drop.rs",
+              "crossbeam-utils/src/sync/once_lock.rs",
+              "crossbeam-utils/src/sync/sharded_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.002274774999989404,
+              "cargo_graph_plan": 0.0895081919999825,
+              "scip_plan": 0.266239196000015
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.3206760599999825
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "d08c2b21ea2efc5af0a179c0c649b4742fcb039a",
+            "title": "ShardedLock: Fix Debug implementation for ShardedLock{Read,Write}Guard (#1350)",
+            "sample_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              ".github/workflows/release.yml",
+              "Cargo.toml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/tests/select.rs",
+              "crossbeam-channel/tests/select_macro.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-epoch/src/internal.rs",
+              "crossbeam-epoch/tests/loom.rs",
+              "crossbeam-skiplist/src/base.rs",
+              "crossbeam-skiplist/tests/drop.rs",
+              "crossbeam-utils/src/sync/once_lock.rs",
+              "crossbeam-utils/src/sync/sharded_lock.rs",
+              "crossbeam-utils/tests/sharded_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0023070740000150636,
+              "cargo_graph_plan": 0.08875204399998893,
+              "scip_plan": 0.26809926000001383
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.3228111460000207
+            }
+          },
+          {
+            "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+            "base": "099d0469efcfacb32527bd9451a4fb62586ae537",
+            "title": "select_macro: Stop erasing Sender/Receiver lifetime to please non-NLL borrowck (#1353)",
+            "sample_revision": "d08c2b21ea2efc5af0a179c0c649b4742fcb039a",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              ".github/workflows/release.yml",
+              "Cargo.toml",
+              "crossbeam-channel/src/flavors/tick.rs",
+              "crossbeam-channel/src/select_macro.rs",
+              "crossbeam-channel/tests/select.rs",
+              "crossbeam-channel/tests/select_macro.rs",
+              "crossbeam-channel/tests/tick.rs",
+              "crossbeam-epoch/src/internal.rs",
+              "crossbeam-epoch/tests/loom.rs",
+              "crossbeam-skiplist/src/base.rs",
+              "crossbeam-skiplist/tests/drop.rs",
+              "crossbeam-utils/src/sync/once_lock.rs",
+              "crossbeam-utils/src/sync/sharded_lock.rs",
+              "crossbeam-utils/tests/sharded_lock.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0022928820000061023,
+              "cargo_graph_plan": 0.09085664500000235,
+              "scip_plan": 0.26302185699998404
+            },
+            "methods": {
+              "full": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 665,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 59,
+              "failed_records": 0,
+              "record_bytes": 5591795,
+              "compiler_plan": 0.3128326629999947
+            }
+          }
+        ]
+      },
+      "regressions": [
+        {
+          "job": {
+            "id": 47100258912,
+            "head": "1cc25a210e012ba2e650ede7c7bf8b10a4c0c389",
+            "run": "https://github.com/quantum-box/pion/actions/runs/47100258912",
+            "job_id": 144231838816,
+            "url": "https://github.com/quantum-box/pion/actions/runs/47100258912/job/144231838816",
+            "conclusion": "success"
+          },
+          "replay": {
+            "head": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+            "base": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+            "title": "ShardedLock: Fix Debug implementation for ShardedLock{Read,Write}Guard (#1350)",
+            "sample_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+            "reverted_paths": [
+              "crossbeam-utils/src/sync/sharded_lock.rs"
+            ],
+            "features": [],
+            "changed_paths": [
+              "crossbeam-utils/src/sync/sharded_lock.rs"
+            ],
+            "observed_by": "junit",
+            "selection_evidence": "nextest-list",
+            "failures": 1,
+            "seconds": {
+              "index": 17.026010361999994,
+              "path": 0.005138146000007282,
+              "cargo_graph_plan": 0.3825987580000003,
+              "scip_plan": 0.2322678680000081
+            },
+            "methods": {
+              "full": {
+                "selected": 659,
+                "missed_failures": [],
+                "seconds": 65.72666471100001
+              },
+              "owner_only": {
+                "selected": 63,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 659,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 659,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 0,
+                "missed_failures": [
+                  [
+                    "crossbeam-utils::sharded_lock",
+                    "guard_debug"
+                  ]
+                ],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 1,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 613,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": 3.303713947999995,
+              "record_check": 3.940863981999996,
+              "record_files": 58,
+              "failed_records": 0,
+              "record_bytes": 5560585,
+              "compiler_plan": 0.245339180000002
+            },
+            "expected_failures": [
+              [
+                "crossbeam-utils::sharded_lock",
+                "guard_debug"
+              ]
+            ],
+            "inverse_patch": "crossbeam-guard-debug.patch"
+          }
+        }
+      ]
+    },
+    "serde-json": {
+      "workspace": "https://github.com/serde-rs/json",
+      "anchor": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+      "history": {
+        "job": {
+          "id": 47100258912,
+          "head": "1cc25a210e012ba2e650ede7c7bf8b10a4c0c389",
+          "run": "https://github.com/quantum-box/pion/actions/runs/47100258912",
+          "job_id": 144231838765,
+          "url": "https://github.com/quantum-box/pion/actions/runs/47100258912/job/144231838765",
+          "conclusion": "success"
+        },
+        "ranges": [
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+            "title": "Move test-only API of Number to extension trait",
+            "sample_revision": "8c535a260ce561eaab4111aafc29038eb9f77ff3",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/number.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": 20.919855288999997,
+              "path": 0.0038232080000000224,
+              "cargo_graph_plan": 0.1806336559999977,
+              "scip_plan": 0.14717179200002306
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": 9.174849130000013,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.19244651200000362
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8",
+            "title": "Merge pull request #1355 from vera-rubin/fix/number-precision",
+            "sample_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/number.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0017537349999940943,
+              "cargo_graph_plan": 0.06168060199999559,
+              "scip_plan": 0.14778358399999547
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.1906741669999974
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "a91bfaf539aa7927ab88086d7a9ff522cb090f7a",
+            "title": "Release 1.0.154",
+            "sample_revision": "20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/number.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.001661456000022099,
+              "cargo_graph_plan": 0.06246691699999474,
+              "scip_plan": 0.14855491700001267
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.19497248999999783
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "3c932c05f73bcbc7626db4e1959cbce075d7106e",
+            "title": "Fix RandomState links in map documentation",
+            "sample_revision": "a91bfaf539aa7927ab88086d7a9ff522cb090f7a",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/map.rs",
+              "src/number.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.001666562999986354,
+              "cargo_graph_plan": 0.06319098899999176,
+              "scip_plan": 0.14910136100002092
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.19039249200000086
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "4b2d7264cef72ef297058ef7d731e7d77574cf3e",
+            "title": "Merge pull request #1333 from razmser/no-std-preserve-order",
+            "sample_revision": "3c932c05f73bcbc7626db4e1959cbce075d7106e",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/map.rs",
+              "src/number.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0016603239999994912,
+              "cargo_graph_plan": 0.061459548000016184,
+              "scip_plan": 0.1467184560000021
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.1908206089999851
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "83335eed01fcfe5f3cfb8064938df935e99e3d61",
+            "title": "Release 1.0.153",
+            "sample_revision": "4b2d7264cef72ef297058ef7d731e7d77574cf3e",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/map.rs",
+              "src/number.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.001656147999995028,
+              "cargo_graph_plan": 0.06162743100000512,
+              "scip_plan": 0.14841738300000884
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.19204417700001386
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "4b4810a451a3095c7bcce792782e460cf1105d8d",
+            "title": "Touch up PR 1345",
+            "sample_revision": "83335eed01fcfe5f3cfb8064938df935e99e3d61",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/map.rs",
+              "src/number.rs",
+              "src/read.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0017231989999970665,
+              "cargo_graph_plan": 0.06431765899998254,
+              "scip_plan": 0.15156748299997957
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.19540413400000034
+            }
+          },
+          {
+            "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+            "base": "8af71cc0d7ceecd53b9c9b5a9ac512e98d1c78e7",
+            "title": "Resolve range_plus_one pedantic clippy lint",
+            "sample_revision": "4b4810a451a3095c7bcce792782e460cf1105d8d",
+            "reverted_paths": [],
+            "features": [],
+            "changed_paths": [
+              ".github/workflows/ci.yml",
+              "Cargo.toml",
+              "build.rs",
+              "src/lib.rs",
+              "src/map.rs",
+              "src/number.rs",
+              "src/read.rs",
+              "tests/test.rs"
+            ],
+            "observed_by": "nextest-list",
+            "selection_evidence": "nextest-list",
+            "failures": null,
+            "seconds": {
+              "index": null,
+              "path": 0.0016655009999908543,
+              "cargo_graph_plan": 0.06353921600000945,
+              "scip_plan": 0.1497935569999811
+            },
+            "methods": {
+              "full": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "owner_only": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "path_rules": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "cargo_graph": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "compiler_refs": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              },
+              "scip_with_integration": {
+                "selected": 144,
+                "missed_failures": [],
+                "seconds": null
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": null,
+              "record_check": null,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3125627,
+              "compiler_plan": 0.1920221840000238
+            }
+          }
+        ]
+      },
+      "regressions": [
+        {
+          "job": {
+            "id": 47100258912,
+            "head": "1cc25a210e012ba2e650ede7c7bf8b10a4c0c389",
+            "run": "https://github.com/quantum-box/pion/actions/runs/47100258912",
+            "job_id": 144231838828,
+            "url": "https://github.com/quantum-box/pion/actions/runs/47100258912/job/144231838828",
+            "conclusion": "success"
+          },
+          "replay": {
+            "head": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+            "base": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+            "title": "Merge pull request #1355 from vera-rubin/fix/number-precision",
+            "sample_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+            "reverted_paths": [
+              "src/number.rs"
+            ],
+            "features": [
+              "serde_json/arbitrary_precision"
+            ],
+            "changed_paths": [
+              "src/number.rs"
+            ],
+            "observed_by": "junit",
+            "selection_evidence": "executed",
+            "failures": 1,
+            "seconds": {
+              "index": 7.871689787000008,
+              "path": 0.0022924519999918402,
+              "cargo_graph_plan": 0.21032437899999934,
+              "scip_plan": 0.16905723600000044
+            },
+            "methods": {
+              "full": {
+                "selected": 147,
+                "missed_failures": [],
+                "seconds": 4.848369093000002
+              },
+              "owner_only": {
+                "selected": 147,
+                "missed_failures": [],
+                "seconds": 0.698590949000021
+              },
+              "path_rules": {
+                "selected": 147,
+                "missed_failures": [],
+                "seconds": 0.6844369019999874
+              },
+              "cargo_graph": {
+                "selected": 147,
+                "missed_failures": [],
+                "seconds": 0.6876458769999942
+              },
+              "scip": {
+                "selected": 0,
+                "missed_failures": [
+                  [
+                    "serde_json::test",
+                    "test_number_from_value_precision"
+                  ]
+                ],
+                "seconds": 0.0
+              },
+              "compiler_refs": {
+                "selected": 0,
+                "missed_failures": [
+                  [
+                    "serde_json::test",
+                    "test_number_from_value_precision"
+                  ]
+                ],
+                "seconds": 0.0
+              },
+              "scip_with_integration": {
+                "selected": 147,
+                "missed_failures": [],
+                "seconds": 0.6862898189999953
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": 10.302410301999998,
+              "record_check": 10.53304478199999,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3357573,
+              "compiler_plan": 0.22767494400000032
+            },
+            "expected_failures": [
+              [
+                "serde_json::test",
+                "test_number_from_value_precision"
+              ]
+            ]
+          }
+        },
+        {
+          "job": {
+            "id": 47100258912,
+            "head": "1cc25a210e012ba2e650ede7c7bf8b10a4c0c389",
+            "run": "https://github.com/quantum-box/pion/actions/runs/47100258912",
+            "job_id": 144231838983,
+            "url": "https://github.com/quantum-box/pion/actions/runs/47100258912/job/144231838983",
+            "conclusion": "success"
+          },
+          "replay": {
+            "head": "80a5406cceca26e72e94b150b2a22547230ac480",
+            "base": "80a5406cceca26e72e94b150b2a22547230ac480",
+            "title": "Merge pull request #1347 from yuxi-liu-wired/pr/partialeq-f32",
+            "sample_revision": "80a5406cceca26e72e94b150b2a22547230ac480",
+            "reverted_paths": [
+              "src/number.rs"
+            ],
+            "features": [],
+            "changed_paths": [
+              "src/number.rs"
+            ],
+            "observed_by": "junit",
+            "selection_evidence": "executed",
+            "failures": 1,
+            "seconds": {
+              "index": 7.413244335999991,
+              "path": 0.004764404000013656,
+              "cargo_graph_plan": 0.1982534889999954,
+              "scip_plan": 0.1844521630000031
+            },
+            "methods": {
+              "full": {
+                "selected": 141,
+                "missed_failures": [],
+                "seconds": 4.547460118000004
+              },
+              "owner_only": {
+                "selected": 141,
+                "missed_failures": [],
+                "seconds": 0.7188886089999755
+              },
+              "path_rules": {
+                "selected": 141,
+                "missed_failures": [],
+                "seconds": 0.7094195219999904
+              },
+              "cargo_graph": {
+                "selected": 141,
+                "missed_failures": [],
+                "seconds": 0.7073193309999795
+              },
+              "scip": {
+                "selected": 0,
+                "missed_failures": [
+                  [
+                    "serde_json::test",
+                    "test_partialeq_f32_out_of_range"
+                  ]
+                ],
+                "seconds": 0.0
+              },
+              "compiler_refs": {
+                "selected": 0,
+                "missed_failures": [
+                  [
+                    "serde_json::test",
+                    "test_partialeq_f32_out_of_range"
+                  ]
+                ],
+                "seconds": 0.0
+              },
+              "scip_with_integration": {
+                "selected": 141,
+                "missed_failures": [],
+                "seconds": 0.7118919069999947
+              }
+            },
+            "toolchain": "nightly-2026-06-04",
+            "compiler_recording": {
+              "plain_check": 10.320958754000003,
+              "record_check": 10.498833439999999,
+              "record_files": 10,
+              "failed_records": 0,
+              "record_bytes": 3118591,
+              "compiler_plan": 0.236455933000002
+            },
+            "expected_failures": [
+              [
+                "serde_json::test",
+                "test_partialeq_f32_out_of_range"
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

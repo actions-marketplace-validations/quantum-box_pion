@@ -1,0 +1,188 @@
+{
+  "workspace": "https://github.com/BurntSushi/ripgrep",
+  "tests_toolchain": "nightly-2026-06-04",
+  "scip_toolchain": "1.99.1",
+  "pion": "48297ba67d3d1c2033a8749ff4b569cfd0dd158c",
+  "regressions": [
+    {
+      "head": "b466c0b8e53b2f59ca80e611f62f7d5a91a8be5d",
+      "base": "b466c0b8e53b2f59ca80e611f62f7d5a91a8be5d",
+      "title": "fix: treat lone `!` gitignore line as a no-op (#3527)",
+      "reverted_paths": [
+        "crates/ignore/src/gitignore.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "crates/ignore/src/gitignore.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 3,
+      "seconds": {
+        "index": null,
+        "path": 0.119092,
+        "cargo_graph_plan": 1.027796,
+        "scip_plan": 1.330994
+      },
+      "methods": {
+        "full": {
+          "selected": 1258,
+          "missed_failures": [],
+          "seconds": 93.505161
+        },
+        "owner_only": {
+          "selected": 218,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "regression::r3527"
+            ]
+          ],
+          "seconds": 149.791341
+        },
+        "path_rules": {
+          "selected": 668,
+          "missed_failures": [],
+          "seconds": 8.512337
+        },
+        "cargo_graph": {
+          "selected": 668,
+          "missed_failures": [],
+          "seconds": 6.830307
+        },
+        "scip": {
+          "selected": 110,
+          "missed_failures": [
+            [
+              "ignore",
+              "gitignore::tests::ig_bare_negation_after_ignore"
+            ],
+            [
+              "ignore",
+              "gitignore::tests::ig_bare_negation_cancels_ignore"
+            ],
+            [
+              "ripgrep::integration",
+              "regression::r3527"
+            ]
+          ],
+          "seconds": 2.658882
+        },
+        "compiler_refs": {
+          "selected": 1131,
+          "missed_failures": [],
+          "seconds": 11.381873
+        },
+        "scip_with_integration": {
+          "selected": 444,
+          "missed_failures": [
+            [
+              "ignore",
+              "gitignore::tests::ig_bare_negation_after_ignore"
+            ],
+            [
+              "ignore",
+              "gitignore::tests::ig_bare_negation_cancels_ignore"
+            ]
+          ],
+          "seconds": 4.238124
+        }
+      },
+      "toolchain": "nightly-2026-06-04",
+      "compiler_recording": {
+        "plain_check": 155.647973,
+        "record_check": 134.161113,
+        "compiler_plan": 2.660371,
+        "record_files": 29,
+        "failed_records": 0,
+        "record_bytes": 9903913
+      }
+    },
+    {
+      "head": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+      "base": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+      "title": "fix: `--json` should emit multiple matches in multiline mode (#1983)",
+      "reverted_paths": [
+        "crates/printer/src/json.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "crates/printer/src/json.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 5,
+      "seconds": {
+        "index": null,
+        "path": 0.078814,
+        "cargo_graph_plan": 0.806312,
+        "scip_plan": 1.330669
+      },
+      "methods": {
+        "full": {
+          "selected": 1274,
+          "missed_failures": [],
+          "seconds": 71.88508
+        },
+        "owner_only": {
+          "selected": 112,
+          "missed_failures": [
+            [
+              "ripgrep::integration",
+              "json::multiline_empty_matches"
+            ],
+            [
+              "ripgrep::integration",
+              "json::multiline_match_groups"
+            ],
+            [
+              "ripgrep::integration",
+              "json::r1095_crlf_empty_match"
+            ],
+            [
+              "ripgrep::integration",
+              "json::multiline_line_terminators"
+            ],
+            [
+              "ripgrep::integration",
+              "json::r1983_multiline_adjacent_matches"
+            ]
+          ],
+          "seconds": 171.23801
+        },
+        "path_rules": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": 8.437807
+        },
+        "cargo_graph": {
+          "selected": 570,
+          "missed_failures": [],
+          "seconds": 6.644449
+        },
+        "scip": {
+          "selected": 612,
+          "missed_failures": [],
+          "seconds": 8.724415
+        },
+        "compiler_refs": {
+          "selected": 632,
+          "missed_failures": [],
+          "seconds": 9.043187
+        },
+        "scip_with_integration": {
+          "selected": 612,
+          "missed_failures": [],
+          "seconds": 5.517171
+        }
+      },
+      "toolchain": "nightly-2026-06-04",
+      "compiler_recording": {
+        "plain_check": 155.397098,
+        "record_check": 134.707388,
+        "compiler_plan": 2.297718,
+        "record_files": 29,
+        "failed_records": 0,
+        "record_bytes": 9999056
+      }
+    }
+  ]
+}

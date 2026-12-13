@@ -1,0 +1,846 @@
+{
+  "workspace": "https://github.com/rust-lang/regex",
+  "anchor": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+  "date": "2026-12-03",
+  "pion": "48297ba67d3d1c2033a8749ff4b569cfd0dd158c",
+  "path_rules": {
+    "prefixes": {
+      "regex-automata/": "regex-automata",
+      "regex-syntax/": "regex-syntax",
+      "regex-test/": "regex-test",
+      "regex-capi/": "rure",
+      "regex-cli/": "regex-cli",
+      "regex-lite/": "regex-lite",
+      "src/": "regex",
+      "tests/": "regex",
+      "testdata/": "regex"
+    },
+    "downstream": {
+      "regex-automata": [
+        "regex",
+        "regex-automata",
+        "regex-cli",
+        "rure"
+      ],
+      "regex-syntax": [
+        "regex",
+        "regex-cli",
+        "regex-syntax",
+        "rure"
+      ],
+      "regex-test": [
+        "regex",
+        "regex-automata",
+        "regex-lite",
+        "regex-test"
+      ],
+      "rure": [
+        "rure"
+      ],
+      "regex": [
+        "regex",
+        "regex-cli",
+        "rure"
+      ],
+      "regex-cli": [
+        "regex-cli"
+      ],
+      "regex-lite": [
+        "regex-cli",
+        "regex-lite"
+      ]
+    }
+  },
+  "history": [
+    {
+      "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+      "base": "07e44481dba45548c70cd3d4ef013b5d926d4ac7",
+      "title": "feat: update to Unicode 18 (#1387)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/dfa/dense.rs",
+        "regex-automata/src/util/unicode_data/perl_word.rs",
+        "regex-syntax/src/unicode.rs",
+        "regex-syntax/src/unicode_tables/age.rs",
+        "regex-syntax/src/unicode_tables/case_folding_simple.rs",
+        "regex-syntax/src/unicode_tables/general_category.rs",
+        "regex-syntax/src/unicode_tables/grapheme_cluster_break.rs",
+        "regex-syntax/src/unicode_tables/perl_decimal.rs",
+        "regex-syntax/src/unicode_tables/perl_space.rs",
+        "regex-syntax/src/unicode_tables/perl_word.rs",
+        "regex-syntax/src/unicode_tables/property_bool.rs",
+        "regex-syntax/src/unicode_tables/property_names.rs",
+        "regex-syntax/src/unicode_tables/property_values.rs",
+        "regex-syntax/src/unicode_tables/script.rs",
+        "regex-syntax/src/unicode_tables/script_extension.rs",
+        "regex-syntax/src/unicode_tables/sentence_break.rs",
+        "regex-syntax/src/unicode_tables/word_break.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 53.69989,
+        "path": 0.062594,
+        "cargo_graph_plan": 0.498116,
+        "scip_plan": 0.271431
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 420,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 493,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 493,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 493,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "07e44481dba45548c70cd3d4ef013b5d926d4ac7",
+      "base": "4226f214c56e584304520adb9080bcc4c792390e",
+      "title": "chore: fix deprecation warnings",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/dfa/dense.rs",
+        "regex-automata/src/util/search.rs",
+        "regex-lite/src/pikevm.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 20.43543,
+        "path": 0.026163,
+        "cargo_graph_plan": 0.224278,
+        "scip_plan": 0.260573
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 340,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 413,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 413,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 348,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "09074fec1cce955225f12574772721fa547367cf",
+      "base": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+      "title": "fix: the `Pattern` trait now requires `unsafe` (#1417)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "src/pattern.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 32.762697,
+        "path": 0.047602,
+        "cargo_graph_plan": 0.331108,
+        "scip_plan": 0.429364
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 73,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 73,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 73,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 73,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+      "base": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+      "title": "perf: do codepoint range canonicalization in-place (#1352)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-syntax/src/hir/interval.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 23.340398,
+        "path": 0.022724,
+        "cargo_graph_plan": 0.30203,
+        "scip_plan": 0.393945
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 149,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 222,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 493,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 213,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+      "base": "aebad9d6ed11aa6af3500261f3f9e4dda2c90680",
+      "title": "chore: remove unnecessary clones (#1361)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/dfa/dense.rs",
+        "regex-automata/src/dfa/onepass.rs",
+        "regex-automata/src/dfa/sparse.rs",
+        "regex-automata/src/meta/strategy.rs",
+        "regex-automata/src/meta/wrappers.rs",
+        "regex-cli/args/syntax.rs",
+        "src/builders.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 69.925376,
+        "path": 0.036872,
+        "cargo_graph_plan": 0.22403,
+        "scip_plan": 0.362153
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 41,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "aebad9d6ed11aa6af3500261f3f9e4dda2c90680",
+      "base": "e91a836a51b5c1328a0e6bc08a0962225150a42c",
+      "title": "chore: fix derivable_impls clippy lint (#1405)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/nfa/thompson/compiler.rs",
+        "regex-cli/args/patterns.rs",
+        "regex-cli/cmd/generate/serialize/dfa.rs",
+        "regex-syntax/src/hir/literal.rs",
+        "regex-test/lib.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 36.265691,
+        "path": 0.023889,
+        "cargo_graph_plan": 0.296285,
+        "scip_plan": 0.331367
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 433,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "e91a836a51b5c1328a0e6bc08a0962225150a42c",
+      "base": "11d0b6bcb986691c1caaeacc01bc47ff007c7852",
+      "title": "chore: fix manual_clear clippy lint (#1404)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/nfa/thompson/backtrack.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 59.696411,
+        "path": 0.023346,
+        "cargo_graph_plan": 0.279628,
+        "scip_plan": 0.408618
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 271,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "11d0b6bcb986691c1caaeacc01bc47ff007c7852",
+      "base": "6bfc01f3eecb6f3c6850b1cc264b98f57127b629",
+      "title": "fix: panic in `BoundedBacktracker` when haystack length exceeds capacity (#1388)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/meta/wrappers.rs",
+        "regex-automata/src/nfa/thompson/backtrack.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 33.763761,
+        "path": 0.031195,
+        "cargo_graph_plan": 0.314786,
+        "scip_plan": 0.340983
+      },
+      "methods": {
+        "full": {
+          "selected": 575,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 271,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 344,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "6bfc01f3eecb6f3c6850b1cc264b98f57127b629",
+      "base": "95ef26be454ff837e67a8a89d1582d1094640cc4",
+      "title": "fix: read the high half of a serialized `ByteSet` from the right offset (#1419)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/dfa/dense.rs",
+        "regex-automata/src/dfa/sparse.rs",
+        "regex-automata/src/util/alphabet.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 21.440167,
+        "path": 0.033095,
+        "cargo_graph_plan": 0.201134,
+        "scip_plan": 0.26148
+      },
+      "methods": {
+        "full": {
+          "selected": 574,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 270,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 343,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 343,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 18,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "95ef26be454ff837e67a8a89d1582d1094640cc4",
+      "base": "b9c140df6c0c751ab02dc2f0d5ea28758981b75e",
+      "title": "docs: document overflow for `Span::offset` (#1380)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/util/search.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 18.197131,
+        "path": 0.024796,
+        "cargo_graph_plan": 0.328359,
+        "scip_plan": 0.305019
+      },
+      "methods": {
+        "full": {
+          "selected": 572,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 268,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 341,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 341,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 341,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "b9c140df6c0c751ab02dc2f0d5ea28758981b75e",
+      "base": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+      "title": "fix: avoid PikeVM panic with excess capture slots (#1415)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-automata/src/nfa/thompson/pikevm.rs",
+        "regex-automata/tests/meta/suite.rs",
+        "regex-automata/tests/nfa/thompson/pikevm/regression.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 15.298226,
+        "path": 0.021408,
+        "cargo_graph_plan": 0.171251,
+        "scip_plan": 0.218257
+      },
+      "methods": {
+        "full": {
+          "selected": 571,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 267,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 340,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 340,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 340,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+      "base": "1af206e293556fdf533994b3954ef434478e1ad8",
+      "title": "fix(syntax): allow Parser to be reused (#1394)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "regex-syntax/src/ast/parse.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 11.215568,
+        "path": 0.016391,
+        "cargo_graph_plan": 0.204021,
+        "scip_plan": 0.286347
+      },
+      "methods": {
+        "full": {
+          "selected": 569,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 149,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 222,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 487,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 170,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    }
+  ],
+  "regressions": [
+    {
+      "head": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+      "base": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+      "title": "fix(syntax): allow Parser to be reused (#1394)",
+      "reverted_paths": [
+        "regex-syntax/src/ast/parse.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "regex-syntax/src/ast/parse.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 1,
+      "seconds": {
+        "index": 17.757137,
+        "path": 0.082141,
+        "cargo_graph_plan": 0.222022,
+        "scip_plan": 0.35427
+      },
+      "methods": {
+        "full": {
+          "selected": 569,
+          "missed_failures": [],
+          "seconds": 30.421651
+        },
+        "owner_only": {
+          "selected": 149,
+          "missed_failures": [],
+          "seconds": 1.51271
+        },
+        "path_rules": {
+          "selected": 222,
+          "missed_failures": [],
+          "seconds": 1.898132
+        },
+        "cargo_graph": {
+          "selected": 487,
+          "missed_failures": [],
+          "seconds": 26.834168
+        },
+        "scip": {
+          "selected": 170,
+          "missed_failures": [],
+          "seconds": 18.007503
+        }
+      }
+    },
+    {
+      "head": "1af206e293556fdf533994b3954ef434478e1ad8",
+      "base": "1af206e293556fdf533994b3954ef434478e1ad8",
+      "title": "fix: make Position's Ord match Eq (#1395)",
+      "reverted_paths": [
+        "regex-syntax/src/ast/mod.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "regex-syntax/src/ast/mod.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 1,
+      "seconds": {
+        "index": 81.721082,
+        "path": 0.06086,
+        "cargo_graph_plan": 0.232094,
+        "scip_plan": 0.334997
+      },
+      "methods": {
+        "full": {
+          "selected": 568,
+          "missed_failures": [],
+          "seconds": 43.354036
+        },
+        "owner_only": {
+          "selected": 148,
+          "missed_failures": [],
+          "seconds": 1.574703
+        },
+        "path_rules": {
+          "selected": 221,
+          "missed_failures": [],
+          "seconds": 1.589963
+        },
+        "cargo_graph": {
+          "selected": 486,
+          "missed_failures": [],
+          "seconds": 45.259829
+        },
+        "scip": {
+          "selected": 486,
+          "missed_failures": [],
+          "seconds": 34.094236
+        }
+      }
+    }
+  ],
+  "timings": [
+    {
+      "head": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+      "base": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+      "selector_seconds": {
+        "index": 44.237203,
+        "path": 0.075146,
+        "cargo_graph_plan": 0.448945,
+        "scip_plan": 0.401303,
+        "base_index": 31.849618,
+        "scip_base_plan": 0.279186,
+        "base_index_size_bytes": 15297729
+      },
+      "index_size_bytes": 15298385,
+      "warm": {
+        "full": [
+          {
+            "seconds": 29.635479,
+            "count": 575,
+            "failed": 0
+          },
+          {
+            "seconds": 19.644994,
+            "count": 575,
+            "failed": 0
+          },
+          {
+            "seconds": 18.172155,
+            "count": 575,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 1.355635,
+            "count": 222,
+            "failed": 0
+          },
+          {
+            "seconds": 1.575269,
+            "count": 222,
+            "failed": 0
+          },
+          {
+            "seconds": 1.59646,
+            "count": 222,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 1.209507,
+            "count": 213,
+            "failed": 0
+          },
+          {
+            "seconds": 1.637646,
+            "count": 213,
+            "failed": 0
+          },
+          {
+            "seconds": 1.373833,
+            "count": 213,
+            "failed": 0
+          }
+        ],
+        "scip_base": [
+          {
+            "seconds": 1.148103,
+            "count": 213,
+            "failed": 0
+          },
+          {
+            "seconds": 1.247266,
+            "count": 213,
+            "failed": 0
+          },
+          {
+            "seconds": 1.436684,
+            "count": 213,
+            "failed": 0
+          }
+        ]
+      },
+      "cold": {
+        "full": [
+          {
+            "seconds": 72.943753,
+            "count": 575,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 22.056508,
+            "count": 222,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 21.204197,
+            "count": 213,
+            "failed": 0
+          }
+        ],
+        "scip_base": [
+          {
+            "seconds": 27.361103,
+            "count": 213,
+            "failed": 0
+          }
+        ]
+      },
+      "base_index_overlap": {
+        "shared": 213,
+        "only_head": 0,
+        "only_base": 0
+      }
+    }
+  ]
+}

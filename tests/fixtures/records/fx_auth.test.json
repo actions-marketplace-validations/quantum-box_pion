@@ -1,6 +1,6 @@
 {
 "package":"fx-auth",
-"record_ms":0,
+"record_ms":12,
 "definitions":[
 {"id":"fx_auth::repo::UserRepository","name":"UserRepository","callable":false,"file":"auth/src/repo.rs","first_line":1,"last_line":7},
 {"id":"fx_auth::repo::MemoryRepository","name":"MemoryRepository","callable":false,"file":"auth/src/repo.rs","first_line":9,"last_line":9},
@@ -13,7 +13,7 @@
 {"id":"fx_auth::tests::rejects_expired_token#1","name":"rejects_expired_token#1","callable":true,"file":"auth/src/lib.rs","first_line":31,"last_line":34},
 {"id":"fx_auth::tests::creates_user","name":"creates_user","callable":false,"test":"tests::creates_user","file":"auth/src/lib.rs","first_line":36,"last_line":36},
 {"id":"fx_auth::tests::creates_user#1","name":"creates_user#1","callable":true,"file":"auth/src/lib.rs","first_line":37,"last_line":41},
-{"id":"fx_auth::main","name":"main","callable":true,"file":"auth/src/lib.rs","first_line":1,"last_line":1},
+{"id":"fx_auth::main","name":"main","callable":true},
 {"id":"fx_auth::repo::UserRepository::find","name":"find","callable":true,"file":"auth/src/repo.rs","first_line":2,"last_line":2},
 {"id":"fx_auth::repo::UserRepository::insert","name":"insert","callable":true,"file":"auth/src/repo.rs","first_line":4,"last_line":6},
 {"id":"fx_auth::repo::{impl#0}::find","name":"find","callable":true,"file":"auth/src/repo.rs","first_line":12,"last_line":14},

@@ -111,9 +111,19 @@ crates, and drill into files and references. [See the workspace map options](doc
 
 ## Checking the selection
 
-In a benchmark across 300 sampled lines in a 172-crate workspace, the median
+In an earlier benchmark across 300 sampled lines in a 172-crate workspace, the median
 simulated change to non-test code selected **5 tests with SCIP** and **9 with
 compiler references**. [Benchmark details](docs/usage.md#benchmark).
+
+The [public benchmarks](docs/benchmarks.md) compare Pion with path rules on
+ripgrep, regex, clap, Crossbeam, and serde_json. They cover single commits
+and cumulative diffs, regression detection, and index reuse. In three
+[replays on Crossbeam and serde_json](docs/benchmarks.md#three-upstream-regressions),
+paths plus downstream crates selected **947 tests**, SCIP **159**, and
+compiler references **144**. All three methods caught the three failures.
+The [timings](docs/benchmarks.md#what-the-savings-cost) include planning
+costs, which can offset the time saved by running fewer tests. These
+results use the [source build](docs/usage.md#from-source).
 
 pion is early-stage. Keep a full-suite run in CI and use `cargo pion audit`
 to find failures the plan missed. [Audit a full run](docs/usage.md#checking-the-selection).

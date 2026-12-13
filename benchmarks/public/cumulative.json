@@ -1,0 +1,700 @@
+{
+  "ripgrep": {
+    "workspace": "https://github.com/BurntSushi/ripgrep",
+    "anchor": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+    "ranges": [
+      {
+        "sample_revision": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "base": "4a51093f78bfbef86d89275f4916fd6b6039fe9e",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 2,
+        "runnable": 1355,
+        "owner_only": 607,
+        "path_rules": 607,
+        "cargo_graph": {
+          "selected": 607,
+          "plan_seconds": 1.144586
+        },
+        "scip": {
+          "selected": 140,
+          "plan_seconds": 1.343686
+        }
+      },
+      {
+        "sample_revision": "b674410666d5aa3fd66c9d4683791ae811fe4fae",
+        "base": "0856f3971e9f0bd987282dfec64494e9e03e860d",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 18,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.705537
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 0.819228
+        }
+      },
+      {
+        "sample_revision": "9c49a258944543082630246983b373525bb9f851",
+        "base": "574b20493bcf6f20c1aea43d4b3b9952fc3ee17f",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 21,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.936992
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.570933
+        }
+      },
+      {
+        "sample_revision": "f831189dc54701fe93dd8764de2c28723e744293",
+        "base": "5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 30,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 1.32256
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.339099
+        }
+      },
+      {
+        "sample_revision": "5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+        "base": "855d9d30b551261d82912556897d0df1fe33936e",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 33,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 1.008949
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.319386
+        }
+      },
+      {
+        "sample_revision": "855d9d30b551261d82912556897d0df1fe33936e",
+        "base": "d225390134dcf45fbf8d928983aca7b4bd04eda5",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 36,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 1.21407
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 2.010034
+        }
+      },
+      {
+        "sample_revision": "b7ff405419b89bdac46ddaa1a5237287e4356266",
+        "base": "109c400704e514fdc5cd951011b7354f3ef528a1",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 37,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.977169
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 2.727423
+        }
+      },
+      {
+        "sample_revision": "109c400704e514fdc5cd951011b7354f3ef528a1",
+        "base": "13e024427a291fc90c1d7310d00b5f6218fe3aef",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 39,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.528457
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.066096
+        }
+      },
+      {
+        "sample_revision": "13e024427a291fc90c1d7310d00b5f6218fe3aef",
+        "base": "96cc4fb8018301a75d2bae8dc14859cb12c67873",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 39,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.984596
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 2.182373
+        }
+      },
+      {
+        "sample_revision": "96cc4fb8018301a75d2bae8dc14859cb12c67873",
+        "base": "4065a9e951fd820ef64818d77eb95de7163cbdf0",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 40,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.486132
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 0.753068
+        }
+      },
+      {
+        "sample_revision": "4065a9e951fd820ef64818d77eb95de7163cbdf0",
+        "base": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 41,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.703141
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.202566
+        }
+      },
+      {
+        "sample_revision": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4",
+        "base": "a75574dea43e7d8a9ae8058d186081825dc7d8c9",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 43,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.943957
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 0.842376
+        }
+      },
+      {
+        "sample_revision": "a75574dea43e7d8a9ae8058d186081825dc7d8c9",
+        "base": "4fc2543538913ca5f912e0c3a4c48267f6296f92",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 43,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 0.432485
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.114247
+        }
+      },
+      {
+        "sample_revision": "f6e762317bc2482149f482edfa4175633e169293",
+        "base": "9b90d7c75615d819b08c182ec05a50384b4d2848",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 44,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 2.112679
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 1.476282
+        }
+      },
+      {
+        "sample_revision": "4961cab7c2b31106e03b1925c1600d3f16582bf8",
+        "base": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 46,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 1.137412
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 0.582459
+        }
+      },
+      {
+        "sample_revision": "8447171eac5e0ee52078918d0e367a2686bb0a74",
+        "base": "248ec5d50573f25117ae3a65a74658f1870a6920",
+        "head": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+        "changed_files": 46,
+        "runnable": 1355,
+        "owner_only": 1355,
+        "path_rules": 1355,
+        "cargo_graph": {
+          "selected": 1355,
+          "plan_seconds": 1.134298
+        },
+        "scip": {
+          "selected": 1355,
+          "plan_seconds": 0.570774
+        }
+      }
+    ]
+  },
+  "regex": {
+    "workspace": "https://github.com/rust-lang/regex",
+    "anchor": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+    "ranges": [
+      {
+        "sample_revision": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "base": "07e44481dba45548c70cd3d4ef013b5d926d4ac7",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 17,
+        "runnable": 575,
+        "owner_only": 420,
+        "path_rules": 493,
+        "cargo_graph": {
+          "selected": 493,
+          "plan_seconds": 3.310058
+        },
+        "scip": {
+          "selected": 493,
+          "plan_seconds": 0.994042
+        }
+      },
+      {
+        "sample_revision": "07e44481dba45548c70cd3d4ef013b5d926d4ac7",
+        "base": "4226f214c56e584304520adb9080bcc4c792390e",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 19,
+        "runnable": 575,
+        "owner_only": 489,
+        "path_rules": 562,
+        "cargo_graph": {
+          "selected": 562,
+          "plan_seconds": 0.606919
+        },
+        "scip": {
+          "selected": 497,
+          "plan_seconds": 0.672428
+        }
+      },
+      {
+        "sample_revision": "09074fec1cce955225f12574772721fa547367cf",
+        "base": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 30,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 0.824662
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.514879
+        }
+      },
+      {
+        "sample_revision": "8a2716b0eeecdc310e1755e851adf5e2c315c030",
+        "base": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 31,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 1.201286
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.602755
+        }
+      },
+      {
+        "sample_revision": "64fe83d06d4cb976282080521fb1207f7639a4ba",
+        "base": "aebad9d6ed11aa6af3500261f3f9e4dda2c90680",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 37,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 1.417782
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.198863
+        }
+      },
+      {
+        "sample_revision": "aebad9d6ed11aa6af3500261f3f9e4dda2c90680",
+        "base": "e91a836a51b5c1328a0e6bc08a0962225150a42c",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 42,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 1.705405
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.000876
+        }
+      },
+      {
+        "sample_revision": "e91a836a51b5c1328a0e6bc08a0962225150a42c",
+        "base": "11d0b6bcb986691c1caaeacc01bc47ff007c7852",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 43,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 0.332036
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.100472
+        }
+      },
+      {
+        "sample_revision": "11d0b6bcb986691c1caaeacc01bc47ff007c7852",
+        "base": "6bfc01f3eecb6f3c6850b1cc264b98f57127b629",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 43,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 0.987788
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.37035
+        }
+      },
+      {
+        "sample_revision": "6bfc01f3eecb6f3c6850b1cc264b98f57127b629",
+        "base": "95ef26be454ff837e67a8a89d1582d1094640cc4",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 44,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 0.532085
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.071602
+        }
+      },
+      {
+        "sample_revision": "95ef26be454ff837e67a8a89d1582d1094640cc4",
+        "base": "b9c140df6c0c751ab02dc2f0d5ea28758981b75e",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 44,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 2.469601
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 1.581334
+        }
+      },
+      {
+        "sample_revision": "b9c140df6c0c751ab02dc2f0d5ea28758981b75e",
+        "base": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 47,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 1.043589
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 0.679204
+        }
+      },
+      {
+        "sample_revision": "5c7bf41d0c495cf7d8dff2fdd9e6021ab957e123",
+        "base": "1af206e293556fdf533994b3954ef434478e1ad8",
+        "head": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+        "changed_files": 48,
+        "runnable": 575,
+        "owner_only": 575,
+        "path_rules": 575,
+        "cargo_graph": {
+          "selected": 575,
+          "plan_seconds": 1.076672
+        },
+        "scip": {
+          "selected": 575,
+          "plan_seconds": 0.621226
+        }
+      }
+    ]
+  },
+  "clap": {
+    "workspace": "https://github.com/clap-rs/clap",
+    "anchor": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+    "ranges": [
+      {
+        "sample_revision": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "base": "54605ceeee4d932f169546a708444062f2b7cf4b",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 3,
+        "runnable": 1411,
+        "owner_only": 1254,
+        "path_rules": 1380,
+        "cargo_graph": {
+          "selected": 1380,
+          "plan_seconds": 3.24854
+        },
+        "scip": {
+          "selected": 1132,
+          "plan_seconds": 1.619531
+        }
+      },
+      {
+        "sample_revision": "ccc89b83875474399e9d9d70841163f6319d1a41",
+        "base": "4be56132cf7a5ef6e237409a13225a5829cb24e4",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 22,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 2.577341
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 3.385219
+        }
+      },
+      {
+        "sample_revision": "6cde7384bc47913bdbf456cd2f0e3ebb94cb3557",
+        "base": "8ab46fe22b4aa5c3bd09cc0e6c3fe9a75fc178a8",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 28,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 2.183573
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 3.291945
+        }
+      },
+      {
+        "sample_revision": "8542fea5f9bd1de89fcac7eeb5724b565743c6fb",
+        "base": "7f26a2553eaaa40eccb896fc39002292fd0ab981",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 38,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 1.663739
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 2.463636
+        }
+      },
+      {
+        "sample_revision": "34430008f695f43d37364ce47cce5156febb1c52",
+        "base": "e6adcc21a6b4ea285bd646e977884c8d653841b7",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 49,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 2.091202
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 2.885553
+        }
+      },
+      {
+        "sample_revision": "13f2db5072d600c11d8d6298e4e9ba53ffc6c1ab",
+        "base": "3304fead40c107f92f63daccf25af7b4f34ba709",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 52,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 2.020137
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 1.799696
+        }
+      },
+      {
+        "sample_revision": "7b2ad34cfd8742757ebd9f5b3e9211cbb66f7c2f",
+        "base": "4380302f04d201aec21b67d2ca0f4d5cb5c01897",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 72,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 1.335093
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 2.038031
+        }
+      },
+      {
+        "sample_revision": "a812461690d1ec08a8c14e5df7661588a150800a",
+        "base": "48ed7869b91addcfb485decf2b445c74bef00535",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 106,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 1.977266
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 1.629677
+        }
+      },
+      {
+        "sample_revision": "48ed7869b91addcfb485decf2b445c74bef00535",
+        "base": "af3044228bd76a87a3f46a3c7c3343563c059527",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 107,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 1.595582
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 1.77488
+        }
+      },
+      {
+        "sample_revision": "6982fb1c98c7247e38a6d4f04191b94e30497e7b",
+        "base": "39f514069e9227398fc3ebff6e1190fb2e206a26",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 107,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 1.683335
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 1.864377
+        }
+      },
+      {
+        "sample_revision": "6689200988187587610dd66864c9df8e0823a560",
+        "base": "8e50ec891e30cd2af4f9a62a405a5b7ee31aac4f",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 113,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 1.587587
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 2.154501
+        }
+      },
+      {
+        "sample_revision": "0b83f878fc82bc1e6d939067ea298e613216118e",
+        "base": "4a622b4340d5e1fffff60c0ecefdc6882f738159",
+        "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+        "changed_files": 116,
+        "runnable": 1411,
+        "owner_only": 1411,
+        "path_rules": 1411,
+        "cargo_graph": {
+          "selected": 1411,
+          "plan_seconds": 2.803251
+        },
+        "scip": {
+          "selected": 1411,
+          "plan_seconds": 2.398572
+        }
+      }
+    ]
+  }
+}
