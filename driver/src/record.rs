@@ -110,7 +110,7 @@ impl<'tcx> Collector<'tcx> {
         let callable = matches!(self.tcx.def_kind(target), DefKind::Fn | DefKind::AssocFn);
         self.affects
             .insert((to.clone(), id_of(self.tcx, owner.to_def_id())));
-        if !span.from_expansion() {
+        if !span.from_expansion() && !span.is_dummy() {
             let source_map = self.tcx.sess.source_map();
             let position = source_map.lookup_char_pos(span.lo());
             if let Some(file) = local_path(&position.file.name) {
@@ -295,7 +295,10 @@ impl<'tcx> Collector<'tcx> {
             expansion = data.call_site;
         }
         let span = item_span.source_callsite();
-        let place = (!span.from_expansion())
+        // Rustc gives the generated test harness entry point a dummy span.
+        // Looking that up would make a real edit on line one also change
+        // the harness and trigger an unnecessary whole-package fallback.
+        let place = (!span.from_expansion() && !span.is_dummy())
             .then(|| self.lines(hir_id, span))
             .flatten();
         let path = tcx.def_path(global).to_string_no_crate_verbose();

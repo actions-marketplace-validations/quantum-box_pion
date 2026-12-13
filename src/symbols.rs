@@ -364,10 +364,47 @@ impl ReferenceGraph {
             line: line.saturating_sub(1),
             column: 0,
         };
+        // Rustc paths include the crate name, not the Cargo package. Two
+        // packages with tests/test.rs can both define test::smoke and its
+        // body test::smoke#1. Separate their local edges as well as the
+        // test descriptors, regardless of the order of the record files.
+        let mut owners = BTreeMap::new();
+        let mut shared = BTreeSet::new();
+        for record in &records.crates {
+            if let Some(name) = record.crate_name()
+                && let Some(previous) = owners.insert(name, &record.package)
+                && previous != &record.package
+            {
+                shared.insert(name);
+            }
+        }
         for record in &records.crates {
             let package = graph.package(&record.package);
+            let local = record
+                .crate_name()
+                .filter(|name| shared.contains(name))
+                .map(|_| {
+                    record
+                        .definitions
+                        .iter()
+                        .map(|d| d.id.as_str())
+                        .collect::<BTreeSet<_>>()
+                });
+            let symbol_for = |id: &str| {
+                if local.as_ref().is_some_and(|ids| ids.contains(id)) {
+                    SymbolId(format!("{}@{id}", record.package))
+                } else {
+                    SymbolId(id.to_owned())
+                }
+            };
             for definition in &record.definitions {
-                let symbol = SymbolId(definition.id.clone());
+                let symbol = symbol_for(&definition.id);
+                if local.is_some() {
+                    // External records refer to the original path without a
+                    // package. Preserve those consumers without joining the
+                    // local callers of the two same-named crates.
+                    built.affects(&symbol, &SymbolId(definition.id.clone()));
+                }
                 if definition.callable {
                     built
                         .callables
@@ -430,12 +467,12 @@ impl ReferenceGraph {
                     .references
                     .push(Reference {
                         range: Range { start, end: start },
-                        symbol: SymbolId(mention.to.clone()),
+                        symbol: symbol_for(&mention.to),
                         callable: mention.callable,
                     });
             }
             for (changed, affected) in &record.affects {
-                built.affects(&SymbolId(changed.clone()), &SymbolId(affected.clone()));
+                built.affects(&symbol_for(changed), &symbol_for(affected));
             }
         }
         for file in built.files.values_mut() {

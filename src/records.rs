@@ -21,6 +21,18 @@ pub struct CrateRecords {
     pub affects: Vec<(String, String)>,
 }
 
+impl CrateRecords {
+    /// Every definition in a compilation unit starts with the same rustc
+    /// crate name. This can differ from the Cargo package, e.g. tests/test.rs.
+    pub(crate) fn crate_name(&self) -> Option<&str> {
+        self.definitions
+            .first()?
+            .id
+            .split_once("::")
+            .map(|(name, _)| name)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Definition {
     pub id: String,

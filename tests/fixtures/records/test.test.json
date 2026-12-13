@@ -1,12 +1,12 @@
 {
 "package":"fx-tools",
-"record_ms":67,
+"record_ms":31,
 "definitions":[
 {"id":"test::compares_sizes","name":"compares_sizes","callable":false,"test":"compares_sizes","file":"tools/tests/test.rs","first_line":3,"last_line":3},
 {"id":"test::compares_sizes#1","name":"compares_sizes#1","callable":true,"file":"tools/tests/test.rs","first_line":4,"last_line":6},
 {"id":"test::unrelated","name":"unrelated","callable":false,"test":"unrelated","file":"tools/tests/test.rs","first_line":8,"last_line":8},
 {"id":"test::unrelated#1","name":"unrelated#1","callable":true,"file":"tools/tests/test.rs","first_line":9,"last_line":11},
-{"id":"test::main","name":"main","callable":true,"file":"tools/tests/test.rs","first_line":1,"last_line":1}
+{"id":"test::main","name":"main","callable":true}
 ],
 "mentions":[
 {"file":"tools/tests/test.rs","line":4,"column":0,"to":"test::compares_sizes#1","callable":true},

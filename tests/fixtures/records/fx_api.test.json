@@ -15,7 +15,7 @@
 {"id":"fx_api::sign_up_handler","name":"sign_up_handler","callable":true,"file":"api/src/lib.rs","first_line":12,"last_line":14},
 {"id":"fx_api::health_handler","name":"health_handler","callable":true,"file":"api/src/lib.rs","first_line":16,"last_line":18},
 {"id":"fx_api::api","name":"api","callable":true,"file":"api/src/lib.rs","first_line":20,"last_line":22},
-{"id":"fx_api::main","name":"main","callable":true,"file":"api/src/lib.rs","first_line":1,"last_line":1},
+{"id":"fx_api::main","name":"main","callable":true},
 {"id":"fx_api::router::{impl#1}::default","name":"default","callable":true,"file":"api/src/router.rs","first_line":16,"last_line":16},
 {"id":"fx_api::router::{impl#0}::route","name":"route","callable":true,"file":"api/src/router.rs","first_line":20,"last_line":23}
 ],

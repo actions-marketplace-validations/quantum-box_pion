@@ -149,6 +149,12 @@ unit. The filename includes Cargo's metadata hash so a test and a benchmark
 with the same name can coexist. A `#[bench]` function does not count as a
 runnable test. Older record filenames remain readable.
 
+If multiple Cargo packages use the same crate name, Pion qualifies the local
+symbols in their paths with the owning package, for example
+`fx-auth@test::compares_sizes`. This keeps two `tests/test.rs` targets with
+identically named functions separate. References from other crates can still
+use an unqualified name, so an ambiguous external reference can widen a plan.
+
 On first use, after upgrading the wrapper, or when changing features, targets
 or toolchains, start with an empty `PION_REFS_DIR` and a fresh Cargo
 `--target-dir`. Keep these directories together for subsequent incremental

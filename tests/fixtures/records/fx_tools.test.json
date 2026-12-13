@@ -7,7 +7,7 @@
 {"id":"fx_tools::{impl#1}","name":"{impl#1}","callable":false,"file":"tools/src/lib.rs","first_line":3,"last_line":3},
 {"id":"fx_tools::equality","name":"equality","callable":false,"file":"tools/src/lib.rs","first_line":6,"last_line":12},
 {"id":"fx_tools::{impl#0}","name":"{impl#0}","callable":false,"file":"tools/src/lib.rs","first_line":14,"last_line":16},
-{"id":"fx_tools::main","name":"main","callable":true,"file":"tools/src/lib.rs","first_line":1,"last_line":1},
+{"id":"fx_tools::main","name":"main","callable":true},
 {"id":"fx_tools::{impl#1}::fmt","name":"fmt","callable":true,"file":"tools/src/lib.rs","first_line":3,"last_line":3},
 {"id":"fx_tools::{impl#0}::eq","name":"eq","callable":true,"file":"tools/src/lib.rs","first_line":15,"last_line":15}
 ],
