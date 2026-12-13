@@ -22,7 +22,9 @@ use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::TyCtxt;
 
-struct Recorder;
+struct Recorder {
+    suffix: String,
+}
 
 impl Callbacks for Recorder {
     fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
@@ -30,7 +32,7 @@ impl Callbacks for Recorder {
             // Recording must never break the build it rides on: neither an
             // I/O error nor a panic inside the compiler's own queries.
             let written = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                record::write(tcx, directory.as_ref())
+                record::write(tcx, directory.as_ref(), &self.suffix)
             }));
             match written {
                 Ok(Ok(())) => {}
@@ -51,9 +53,10 @@ const INNER: &str = "PION_RUSTC_INNER";
 fn main() -> ExitCode {
     // cargo calls a workspace wrapper as `<wrapper> <rustc> <args…>`.
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let suffix = unit_suffix(&arguments);
     if std::env::var_os(INNER).is_some() {
         return rustc_driver::catch_with_exit_code(|| {
-            rustc_driver::run_compiler(&arguments, &mut Recorder)
+            rustc_driver::run_compiler(&arguments, &mut Recorder { suffix })
         });
     }
 
@@ -67,7 +70,7 @@ fn main() -> ExitCode {
             .env(INNER, "1")
             .output()
     });
-    let marker = failure_marker(&arguments);
+    let marker = failure_marker(&arguments, &suffix);
     if let Ok(output) = &recorded
         && output.status.success()
     {
@@ -105,10 +108,31 @@ fn main() -> ExitCode {
     }
 }
 
-/// Where to note that recording failed for the crate these arguments
-/// compile: `$PION_REFS_DIR/<crate>.<test|build>.failed`. `None` when no
-/// records are being written or the arguments name no crate.
-fn failure_marker(arguments: &[String]) -> Option<std::path::PathBuf> {
+/// Cargo gives separate compilation units distinct metadata even when the
+/// crate name and --test flag are identical (e.g. tests/x.rs and benches/x.rs).
+/// Use that same discriminator for records and failure markers. A direct
+/// rustc invocation without a Cargo hash retains the original file name.
+fn unit_suffix(arguments: &[String]) -> String {
+    let mut args = arguments.iter();
+    while let Some(arg) = args.next() {
+        let option = match arg.as_str() {
+            "-C" | "--codegen" => args.next().map(String::as_str),
+            other => other
+                .strip_prefix("-C")
+                .or_else(|| other.strip_prefix("--codegen=")),
+        };
+        if let Some(tag) = option.and_then(|value| value.strip_prefix("metadata="))
+            && !tag.is_empty()
+            && tag.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return format!("-{tag}");
+        }
+    }
+    String::new()
+}
+
+/// Record a failed compilation unit only when writing references for a named crate.
+fn failure_marker(arguments: &[String], suffix: &str) -> Option<std::path::PathBuf> {
     let directory = std::env::var_os("PION_REFS_DIR")?;
     let name = arguments
         .iter()
@@ -119,5 +143,30 @@ fn failure_marker(arguments: &[String]) -> Option<std::path::PathBuf> {
     } else {
         "build"
     };
-    Some(std::path::Path::new(&directory).join(format!("{name}.{kind}.failed")))
+    Some(std::path::Path::new(&directory).join(format!("{name}{suffix}.{kind}.failed")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_named_test_and_bench_have_distinct_stable_record_suffixes() {
+        let suffix = |args: &str| {
+            unit_suffix(
+                &args
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let test = suffix("--crate-name cell --test -C metadata=1b2a");
+        let bench = suffix("--crate-name cell --test -C metadata=cc34");
+        assert_ne!(test, bench);
+        assert_eq!(test, "-1b2a");
+        assert_eq!(test, suffix("-Copt-level=1 -Cmetadata=1b2a"));
+        assert_eq!(test, suffix("--codegen=metadata=1b2a"));
+        assert_eq!(suffix("--crate-name cell"), "");
+        assert_eq!(suffix("-C metadata=../other"), "");
+    }
 }

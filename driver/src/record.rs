@@ -373,10 +373,32 @@ fn is_test_descriptor(tcx: TyCtxt<'_>, def_id: LocalDefId, kind: DefKind) -> boo
     if !matches!(kind, DefKind::Const { .. }) {
         return false;
     }
-    match tcx.type_of(def_id).skip_binder().kind() {
-        ty::Adt(adt, _) => tcx.def_path_str(adt.did()).ends_with("TestDescAndFn"),
-        _ => false,
+    if !matches!(tcx.type_of(def_id).skip_binder().kind(),
+        ty::Adt(adt, _) if tcx.def_path_str(adt.did()).ends_with("TestDescAndFn"))
+    {
+        return false;
     }
+    // --all-targets also compiles benchmarks with --test. Their descriptors
+    // contain StaticBenchFn and cannot satisfy a test selection.
+    let Some(body) = tcx.hir_maybe_body_owned_by(def_id) else {
+        return true;
+    };
+    let hir::ExprKind::Struct(_, fields, _) = body.value.kind else {
+        return true;
+    };
+    for field in fields {
+        if field.ident.name.as_str() == "testfn"
+            && let hir::ExprKind::Call(function, _) = field.expr.kind
+            && let hir::ExprKind::Path(hir::QPath::Resolved(_, path)) = function.kind
+            && path
+                .segments
+                .last()
+                .is_some_and(|s| s.ident.name.as_str() == "StaticBenchFn")
+        {
+            return false;
+        }
+    }
+    true
 }
 
 impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
@@ -457,7 +479,7 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
 }
 
 /// Writes the records of the crate being compiled into `directory`.
-pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
+pub fn write(tcx: TyCtxt<'_>, directory: &Path, suffix: &str) -> std::io::Result<()> {
     let started = std::time::Instant::now();
     let mut collector = Collector {
         tcx,
@@ -469,8 +491,7 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
     };
     tcx.hir_visit_all_item_likes_in_crate(&mut collector);
 
-    // One file per crate and kind of build, overwritten by each compile, so
-    // the directory always describes the latest build.
+    // Rebuilding the same Cargo unit replaces only that unit's references.
     let kind = if tcx.sess.opts.test {
         "test".to_owned()
     } else {
@@ -535,7 +556,10 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
     json.push_str("\n]\n}\n");
 
     std::fs::create_dir_all(directory)?;
-    std::fs::write(directory.join(format!("{crate_name}.{kind}.json")), json)
+    std::fs::write(
+        directory.join(format!("{crate_name}{suffix}.{kind}.json")),
+        json,
+    )
 }
 
 /// A JSON string literal.

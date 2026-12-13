@@ -1,5 +1,5 @@
 //! Reads the reference records `pion-rustc` writes while a workspace
-//! compiles: one JSON file per crate and kind of build.
+//! compiles: one JSON file per Cargo compilation unit.
 //!
 //! The compiler has already resolved every name and method call when it
 //! writes them, including calls into code a macro generated, so nothing is
