@@ -68,16 +68,16 @@ fn main() -> ExitCode {
             .output()
     });
     let marker = failure_marker(&arguments);
-    if let Ok(output) = &recorded {
-        if output.status.success() {
-            use std::io::Write as _;
-            let _ = std::io::stdout().write_all(&output.stdout);
-            let _ = std::io::stderr().write_all(&output.stderr);
-            if let Some(marker) = &marker {
-                let _ = std::fs::remove_file(marker);
-            }
-            return ExitCode::SUCCESS;
+    if let Ok(output) = &recorded
+        && output.status.success()
+    {
+        use std::io::Write as _;
+        let _ = std::io::stdout().write_all(&output.stdout);
+        let _ = std::io::stderr().write_all(&output.stderr);
+        if let Some(marker) = &marker {
+            let _ = std::fs::remove_file(marker);
         }
+        return ExitCode::SUCCESS;
     }
     let Some((rustc, rest)) = arguments.split_first() else {
         eprintln!("pion-rustc: expected `<rustc> <args…>`");

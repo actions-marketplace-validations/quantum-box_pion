@@ -263,19 +263,18 @@ impl<'tcx> Collector<'tcx> {
         // trait's default body mentions the trait method itself, and tying
         // the trait method to its impls would make every impl of a common
         // trait (`Default`, `From`) affect every other.
-        if kind == DefKind::AssocFn {
-            if let Some(declaration) = tcx.associated_item(global).trait_item_def_id() {
-                if declaration != global {
-                    self.affects.insert((id.clone(), id_of(tcx, declaration)));
-                }
-            }
+        if kind == DefKind::AssocFn
+            && let Some(declaration) = tcx.associated_item(global).trait_item_def_id()
+            && declaration != global
+        {
+            self.affects.insert((id.clone(), id_of(tcx, declaration)));
         }
         // The header of an impl or trait (its generics, bounds, the trait it
         // names) applies to every item inside it.
-        if let Some(parent) = tcx.opt_parent(global) {
-            if matches!(tcx.def_kind(parent), DefKind::Impl { .. } | DefKind::Trait) {
-                self.affects.insert((id_of(tcx, parent), id.clone()));
-            }
+        if let Some(parent) = tcx.opt_parent(global)
+            && matches!(tcx.def_kind(parent), DefKind::Impl { .. } | DefKind::Trait)
+        {
+            self.affects.insert((id_of(tcx, parent), id.clone()));
         }
 
         let hir_id = tcx.local_def_id_to_hir_id(def_id);
@@ -362,9 +361,7 @@ fn is_sysroot_crate(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
 /// root for workspace crates.
 fn local_path(name: &rustc_span::FileName) -> Option<String> {
     match name {
-        rustc_span::FileName::Real(real) => {
-            Some(real.local_path()?.to_string_lossy().into_owned())
-        }
+        rustc_span::FileName::Real(real) => Some(real.local_path()?.to_string_lossy().into_owned()),
         _ => None,
     }
 }
@@ -422,7 +419,10 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
 
     fn visit_path(&mut self, path: &hir::Path<'tcx>, id: hir::HirId) {
         if let Res::Def(_, def_id) = path.res {
-            let span = path.segments.last().map_or(path.span, |segment| segment.ident.span);
+            let span = path
+                .segments
+                .last()
+                .map_or(path.span, |segment| segment.ident.span);
             self.mention_call(def_id, id, span);
         }
         intravisit::walk_path(self, path);
@@ -431,10 +431,10 @@ impl<'tcx> Visitor<'tcx> for Collector<'tcx> {
     fn visit_qpath(&mut self, qpath: &'tcx hir::QPath<'tcx>, id: hir::HirId, _span: Span) {
         // `Type::function` and `<T as Trait>::function` are resolved by type
         // checking, not by name resolution.
-        if let (hir::QPath::TypeRelative(_, segment), Some(typeck)) = (qpath, self.typeck) {
-            if let Some(def_id) = typeck.qpath_res(qpath, id).opt_def_id() {
-                self.mention_call(def_id, id, segment.ident.span);
-            }
+        if let (hir::QPath::TypeRelative(_, segment), Some(typeck)) = (qpath, self.typeck)
+            && let Some(def_id) = typeck.qpath_res(qpath, id).opt_def_id()
+        {
+            self.mention_call(def_id, id, segment.ident.span);
         }
         intravisit::walk_qpath(self, qpath, id);
     }
@@ -506,7 +506,11 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path) -> std::io::Result<()> {
             let _ = write!(json, ",\"test\":{}", quote(test));
         }
         if let Some((file, first, last)) = &definition.place {
-            let _ = write!(json, ",\"file\":{},\"first_line\":{first},\"last_line\":{last}", quote(file));
+            let _ = write!(
+                json,
+                ",\"file\":{},\"first_line\":{first},\"last_line\":{last}",
+                quote(file)
+            );
         }
         json.push('}');
     }
