@@ -21,6 +21,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Recount public regression selections and misses
+        run: python3 scripts/pion-benchmark-report.py --check
 
   shadow-selection:
     if: github.event_name == 'pull_request'

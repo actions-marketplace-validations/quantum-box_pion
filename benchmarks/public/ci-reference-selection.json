@@ -1,0 +1,1040 @@
+{
+  "workflow_run": "https://github.com/quantum-box/pion/actions/runs/49118991674",
+  "runner": "ubuntu-24.04 (x64)",
+  "test_toolchain": "nightly-2026-06-04",
+  "nextest": "0.9.148",
+  "path_rules": "Owner and downstream crates, including optional edges",
+  "test_ids_sha256": "SHA-256 of compact UTF-8 JSON of sorted [nextest binary ID, test name] pairs",
+  "cases": [
+    {
+      "case": "crossbeam-guard-debug",
+      "project": "crossbeam",
+      "upstream_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709347",
+      "pion": {
+        "before": "26f021a42c4ab4ec72d15d111e87cbcff59efd05",
+        "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
+        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+      },
+      "features": [],
+      "changed_paths": [
+        "crossbeam-utils/src/sync/sharded_lock.rs"
+      ],
+      "patch": "crossbeam-guard-debug.patch",
+      "source_patch_sha256": "c24bc68763c90ade406ad9b4f909a20978418977b8142e3b8ee7979e29ffb00b",
+      "scip_index_sha256": "96fcf2649766c04fbc82070188db7f7f53e43efcde455e533128ed89039fbcb2",
+      "full": {
+        "selected": 659,
+        "failures": [
+          [
+            "crossbeam-utils::sharded_lock",
+            "guard_debug"
+          ]
+        ],
+        "test_ids_sha256": "ee9b338f43606596d05e60613808ecc88b1cc6a831552c33f4111ab89e2e62fe"
+      },
+      "before": {
+        "compiler_record_files": 58,
+        "path_rules": {
+          "selected": 659,
+          "missed_failures": [],
+          "evidence": "full suite filtered by package",
+          "test_ids_sha256": "ee9b338f43606596d05e60613808ecc88b1cc6a831552c33f4111ab89e2e62fe"
+        },
+        "scip": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "crossbeam-utils::sharded_lock",
+              "guard_debug"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "compiler_refs": {
+          "selected": 1,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d4f1282c40c54e192e098ea737d9156fa1cc93c9677dc9d0ccbe4f261f17ab3b"
+        }
+      },
+      "guard": {
+        "compiler_record_files": 58,
+        "path_rules": {
+          "selected": 659,
+          "missed_failures": [],
+          "evidence": "full suite filtered by package",
+          "test_ids_sha256": "ee9b338f43606596d05e60613808ecc88b1cc6a831552c33f4111ab89e2e62fe"
+        },
+        "scip": {
+          "selected": 659,
+          "missed_failures": [],
+          "evidence": "nextest-list",
+          "test_ids_sha256": "ee9b338f43606596d05e60613808ecc88b1cc6a831552c33f4111ab89e2e62fe"
+        },
+        "compiler_refs": {
+          "selected": 1,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d4f1282c40c54e192e098ea737d9156fa1cc93c9677dc9d0ccbe4f261f17ab3b"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "after": {
+        "compiler_record_files": 62,
+        "path_rules": {
+          "selected": 659,
+          "missed_failures": [],
+          "evidence": "full suite filtered by package",
+          "test_ids_sha256": "ee9b338f43606596d05e60613808ecc88b1cc6a831552c33f4111ab89e2e62fe"
+        },
+        "scip": {
+          "selected": 17,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "870305396fecf095c4577a5d8b800dbc320df4ec5fc84f1db4f34a827525eccd"
+        },
+        "compiler_refs": {
+          "selected": 1,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d4f1282c40c54e192e098ea737d9156fa1cc93c9677dc9d0ccbe4f261f17ab3b"
+        }
+      },
+      "scip_paths_to_failures": {
+        "guard_debug": [
+          "rust-analyzer cargo crossbeam-utils 0.8.23 sync/sharded_lock/impl#[`ShardedLockReadGuard<'_, T>`][Debug]fmt().",
+          "rust-analyzer cargo crossbeam-utils 0.8.23 sync/sharded_lock/ShardedLockReadGuard#",
+          "rust-analyzer cargo crossbeam-utils 0.8.23 sync/sharded_lock/impl#[`ShardedLock<T>`]read().",
+          "rust-analyzer cargo crossbeam-utils 0.8.23 guard_debug()."
+        ]
+      },
+      "compiler_refs_paths_to_failures": {
+        "guard_debug": [
+          "crossbeam_utils::sync::sharded_lock::{impl#11}::fmt",
+          "sharded_lock::guard_debug#1",
+          "sharded_lock::guard_debug"
+        ]
+      },
+      "selection_overlap": {
+        "shared": 1,
+        "scip_only": 16,
+        "compiler_only": 0
+      },
+      "seconds": {
+        "path_rules": 0.0049,
+        "scip_index": 13.9323,
+        "scip_plan": 0.4376,
+        "plain_check": 3.0103,
+        "record_check": 3.626,
+        "compiler_plan": 0.2431,
+        "full_run": 66.7897,
+        "scip_run": 0.1546,
+        "compiler_run": 0.1383,
+        "path_run": null
+      }
+    },
+    {
+      "case": "serde-json-f32-equality",
+      "project": "serde-json",
+      "upstream_revision": "80a5406cceca26e72e94b150b2a22547230ac480",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709358",
+      "pion": {
+        "before": "003049e3638849e1133c068d94f210dc28e38070",
+        "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
+        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+      },
+      "features": [],
+      "changed_paths": [
+        "src/number.rs"
+      ],
+      "patch": null,
+      "source_patch_sha256": "da81d9b50d0466a3bd179214feece03fb5d6718c6ef4d573eb1db4abf628b178",
+      "scip_index_sha256": "270029051adb6714948f58a91fbe7526c75112d69c1f7c4d14b412fdfdc89cc0",
+      "full": {
+        "selected": 141,
+        "failures": [
+          [
+            "serde_json::test",
+            "test_partialeq_f32_out_of_range"
+          ]
+        ],
+        "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+      },
+      "before": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "scip": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "compiler_refs": {
+          "selected": 26,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "7c0538dd5903f684c7d82461bdf1735d4803f03dad21fa83d2a98c9bd01be9ea"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "guard": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "scip": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "compiler_refs": {
+          "selected": 26,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "7c0538dd5903f684c7d82461bdf1735d4803f03dad21fa83d2a98c9bd01be9ea"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "after": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "scip": {
+          "selected": 66,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "5a63a8b4e340b85e9d26208987d2ca1103d1108d9d7e0170486d5e912a4e2551"
+        },
+        "compiler_refs": {
+          "selected": 26,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "7c0538dd5903f684c7d82461bdf1735d4803f03dad21fa83d2a98c9bd01be9ea"
+        }
+      },
+      "scip_paths_to_failures": {
+        "test_partialeq_f32_out_of_range": [
+          "rust-analyzer cargo serde_json 1.0.151 number/impl#[Number]as_f32().",
+          "rust-analyzer cargo serde_json 1.0.151 value/partial_eq/eq_f32().",
+          "rust-analyzer cargo serde_json 1.0.151 value/Value#",
+          "rust-analyzer cargo serde_json 1.0.151 test_partialeq_f32_out_of_range()."
+        ]
+      },
+      "compiler_refs_paths_to_failures": {
+        "test_partialeq_f32_out_of_range": [
+          "serde_json::number::{impl#3}::as_f32",
+          "serde_json::value::partial_eq::eq_f32",
+          "serde_json::value::partial_eq::{impl#46}::eq",
+          "test::test_partialeq_f32_out_of_range#1",
+          "test::test_partialeq_f32_out_of_range"
+        ]
+      },
+      "selection_overlap": {
+        "shared": 19,
+        "scip_only": 47,
+        "compiler_only": 7
+      },
+      "seconds": {
+        "path_rules": 0.0031,
+        "scip_index": 6.1914,
+        "scip_plan": 0.2824,
+        "plain_check": 8.3007,
+        "record_check": 8.2281,
+        "compiler_plan": 0.1659,
+        "full_run": 3.5293,
+        "scip_run": 0.217,
+        "compiler_run": 0.19,
+        "path_run": 0.4896
+      }
+    },
+    {
+      "case": "serde-json-f32-equality-mixed",
+      "project": "serde-json",
+      "upstream_revision": "80a5406cceca26e72e94b150b2a22547230ac480",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709327",
+      "pion": {
+        "before": "003049e3638849e1133c068d94f210dc28e38070",
+        "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
+        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+      },
+      "features": [],
+      "changed_paths": [
+        "src/map.rs",
+        "src/number.rs"
+      ],
+      "patch": "serde-json-map-is-empty.patch",
+      "source_patch_sha256": "cb94ca483d28c58fe5ba392e8d21b5099a0a056cd41da4b20702c00cc1797605",
+      "scip_index_sha256": "447eae86c71e638c11d9976f4addd78c9866c5cdb6dd81597a90ab530c009abf",
+      "full": {
+        "selected": 141,
+        "failures": [
+          [
+            "serde_json::map",
+            "test_append"
+          ],
+          [
+            "serde_json::test",
+            "test_partialeq_f32_out_of_range"
+          ]
+        ],
+        "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+      },
+      "extra_only_failures": [
+        [
+          "serde_json::map",
+          "test_append"
+        ]
+      ],
+      "before": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "scip": {
+          "selected": 1,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ],
+          "evidence": "executed",
+          "test_ids_sha256": "55464aaa1f17430c2bd91af7b91673a3cda7e5db34258aa0225bad8316405b41"
+        },
+        "compiler_refs": {
+          "selected": 27,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "f0c87598635f985fd690c5bb5c62e1d6a3eedf569d1d26e499390d282ba1ef84"
+        }
+      },
+      "guard": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "scip": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "compiler_refs": {
+          "selected": 27,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "f0c87598635f985fd690c5bb5c62e1d6a3eedf569d1d26e499390d282ba1ef84"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "after": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 141,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+        },
+        "scip": {
+          "selected": 66,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "5a63a8b4e340b85e9d26208987d2ca1103d1108d9d7e0170486d5e912a4e2551"
+        },
+        "compiler_refs": {
+          "selected": 27,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "f0c87598635f985fd690c5bb5c62e1d6a3eedf569d1d26e499390d282ba1ef84"
+        }
+      },
+      "scip_paths_to_failures": {
+        "test_append": [
+          "rust-analyzer cargo serde_json 1.0.151 map/impl#[`Map<String, Value>`]is_empty().",
+          "rust-analyzer cargo serde_json 1.0.151 test_append()."
+        ],
+        "test_partialeq_f32_out_of_range": [
+          "rust-analyzer cargo serde_json 1.0.151 number/impl#[Number]as_f32().",
+          "rust-analyzer cargo serde_json 1.0.151 value/partial_eq/eq_f32().",
+          "rust-analyzer cargo serde_json 1.0.151 value/Value#",
+          "rust-analyzer cargo serde_json 1.0.151 test_partialeq_f32_out_of_range()."
+        ]
+      },
+      "compiler_refs_paths_to_failures": {
+        "test_append": [
+          "serde_json::map::{impl#0}::is_empty",
+          "map::test_append#1",
+          "map::test_append"
+        ],
+        "test_partialeq_f32_out_of_range": [
+          "serde_json::number::{impl#3}::as_f32",
+          "serde_json::value::partial_eq::eq_f32",
+          "serde_json::value::partial_eq::{impl#46}::eq",
+          "test::test_partialeq_f32_out_of_range#1",
+          "test::test_partialeq_f32_out_of_range"
+        ]
+      },
+      "selection_overlap": {
+        "shared": 20,
+        "scip_only": 46,
+        "compiler_only": 7
+      },
+      "seconds": {
+        "path_rules": 0.0028,
+        "scip_index": 5.4174,
+        "scip_plan": 0.2532,
+        "plain_check": 7.2615,
+        "record_check": 7.4265,
+        "compiler_plan": 0.156,
+        "full_run": 3.1078,
+        "scip_run": 0.1929,
+        "compiler_run": 0.154,
+        "path_run": 0.428
+      }
+    },
+    {
+      "case": "serde-json-number-precision",
+      "project": "serde-json",
+      "upstream_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709336",
+      "pion": {
+        "before": "003049e3638849e1133c068d94f210dc28e38070",
+        "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
+        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+      },
+      "features": [
+        "serde_json/arbitrary_precision"
+      ],
+      "changed_paths": [
+        "src/number.rs"
+      ],
+      "patch": null,
+      "source_patch_sha256": "8e3a3558f9132f27ac592e9602163547bbd5dd38d625e6f6f443c6474a89afea",
+      "scip_index_sha256": "e78b732a56ef735f38054e65261d30b9046c96a952037795f0f1103eda322f75",
+      "full": {
+        "selected": 147,
+        "failures": [
+          [
+            "serde_json::test",
+            "test_number_from_value_precision"
+          ]
+        ],
+        "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+      },
+      "before": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "scip": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "guard": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "scip": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "after": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "scip": {
+          "selected": 76,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "efeee82c29afcd8188dfd6c9eba7a67776ffa048b31de4cdea9ca9d501917688"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        }
+      },
+      "scip_paths_to_failures": {
+        "test_number_from_value_precision": [
+          "rust-analyzer cargo serde_json 1.0.154 number/deserialize_any!",
+          "rust-analyzer cargo serde_json 1.0.154 number/Number#",
+          "rust-analyzer cargo serde_json 1.0.154 test_number_from_value_precision()."
+        ]
+      },
+      "compiler_refs_paths_to_failures": {
+        "test_number_from_value_precision": [
+          "serde_json::number::deserialize_any",
+          "serde_json::number::{impl#7}::deserialize_any",
+          "serde_core::de::Deserializer::deserialize_any",
+          "serde_json::number::{impl#4}::deserialize",
+          "serde_core::de::Deserialize::deserialize",
+          "test::test_parse_ok",
+          "test::test_number_from_value_precision#1",
+          "test::test_number_from_value_precision"
+        ]
+      },
+      "selection_overlap": {
+        "shared": 74,
+        "scip_only": 2,
+        "compiler_only": 43
+      },
+      "seconds": {
+        "path_rules": 0.0029,
+        "scip_index": 5.575,
+        "scip_plan": 0.2602,
+        "plain_check": 7.4752,
+        "record_check": 7.6041,
+        "compiler_plan": 0.162,
+        "full_run": 3.586,
+        "scip_run": 0.2053,
+        "compiler_run": 0.244,
+        "path_run": 0.4471
+      }
+    },
+    {
+      "case": "serde-json-number-precision-mixed",
+      "project": "serde-json",
+      "upstream_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709114",
+      "pion": {
+        "before": "003049e3638849e1133c068d94f210dc28e38070",
+        "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
+        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+      },
+      "features": [
+        "serde_json/arbitrary_precision"
+      ],
+      "changed_paths": [
+        "src/map.rs",
+        "src/number.rs"
+      ],
+      "patch": "serde-json-map-is-empty.patch",
+      "source_patch_sha256": "82f59ae80743fcf8be8a9537caff2719e458afe6b93b30893965be02cb10e3c2",
+      "scip_index_sha256": "344202aa8c3e3dc1ad26f5cca7f962d001ee68fb4d43708e2199df98313dc8ad",
+      "full": {
+        "selected": 147,
+        "failures": [
+          [
+            "serde_json::map",
+            "test_append"
+          ],
+          [
+            "serde_json::test",
+            "test_number_from_value_precision"
+          ]
+        ],
+        "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+      },
+      "extra_only_failures": [
+        [
+          "serde_json::map",
+          "test_append"
+        ]
+      ],
+      "before": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "scip": {
+          "selected": 1,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ],
+          "evidence": "executed",
+          "test_ids_sha256": "55464aaa1f17430c2bd91af7b91673a3cda7e5db34258aa0225bad8316405b41"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        }
+      },
+      "guard": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "scip": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        },
+        "scip_fallbacks": [
+          "no_runnable_references"
+        ]
+      },
+      "after": {
+        "compiler_record_files": 10,
+        "path_rules": {
+          "selected": 147,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+        },
+        "scip": {
+          "selected": 76,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "efeee82c29afcd8188dfd6c9eba7a67776ffa048b31de4cdea9ca9d501917688"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        }
+      },
+      "scip_paths_to_failures": {
+        "test_append": [
+          "rust-analyzer cargo serde_json 1.0.154 map/impl#[`Map<String, Value>`]is_empty().",
+          "rust-analyzer cargo serde_json 1.0.154 test_append()."
+        ],
+        "test_number_from_value_precision": [
+          "rust-analyzer cargo serde_json 1.0.154 number/deserialize_any!",
+          "rust-analyzer cargo serde_json 1.0.154 number/Number#",
+          "rust-analyzer cargo serde_json 1.0.154 test_number_from_value_precision()."
+        ]
+      },
+      "compiler_refs_paths_to_failures": {
+        "test_append": [
+          "serde_json::map::{impl#0}::is_empty",
+          "map::test_append#1",
+          "map::test_append"
+        ],
+        "test_number_from_value_precision": [
+          "serde_json::number::deserialize_any",
+          "serde_json::number::{impl#7}::deserialize_any",
+          "serde_core::de::Deserializer::deserialize_any",
+          "serde_json::number::{impl#4}::deserialize",
+          "serde_core::de::Deserialize::deserialize",
+          "test::test_parse_ok",
+          "test::test_number_from_value_precision#1",
+          "test::test_number_from_value_precision"
+        ]
+      },
+      "selection_overlap": {
+        "shared": 74,
+        "scip_only": 2,
+        "compiler_only": 43
+      },
+      "seconds": {
+        "path_rules": 0.0028,
+        "scip_index": 5.6551,
+        "scip_plan": 0.2594,
+        "plain_check": 7.6323,
+        "record_check": 7.8319,
+        "compiler_plan": 0.1646,
+        "full_run": 3.4877,
+        "scip_run": 0.2049,
+        "compiler_run": 0.2416,
+        "path_run": 0.4395
+      }
+    }
+  ],
+  "history": [
+    {
+      "project": "crossbeam",
+      "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709355",
+      "observed_by": "nextest-list",
+      "missed_failures": null,
+      "build_jobs_with_identical_selections": [
+        2,
+        1
+      ],
+      "ranges": [
+        {
+          "base": "6fc50e552901123d1ad2169341f1441567da87c0",
+          "sample_revision": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 17,
+          "scip_ids_sha256": "870305396fecf095c4577a5d8b800dbc320df4ec5fc84f1db4f34a827525eccd",
+          "compiler_refs": 11,
+          "compiler_refs_ids_sha256": "65356b0410b7cd46f4c2bca6dbc0dd71d045a482ac9eea8d9c1703ef26fe0e1e"
+        },
+        {
+          "base": "826f5ab546398d1c3ef3df7e5f91ccd6451cc5f5",
+          "sample_revision": "4de83c36dc89f87c44639d7826d8838baf3bcee1",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 424,
+          "scip_ids_sha256": "577c11f6c7a426960d1342ee78f76d9c1b8e9fe55763521f3ff415ea3ef20126",
+          "compiler_refs": 617,
+          "compiler_refs_ids_sha256": "6ad2d46809b08bd3213ec46d744ce74605890d0c5389704a09445aba640fa3a9"
+        },
+        {
+          "base": "a28f40fdddb70bea8e5faf0efad9af0be4b9dbea",
+          "sample_revision": "81ff7fe69e8c1d6d3323b4c521f46bb6049eeb18",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 665,
+          "scip_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a",
+          "compiler_refs": 665,
+          "compiler_refs_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a"
+        },
+        {
+          "base": "5d869030ad2809cc8c564ad0cff454b0fec4a4f3",
+          "sample_revision": "826f5ab546398d1c3ef3df7e5f91ccd6451cc5f5",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 596,
+          "scip_ids_sha256": "d8978ca7fdccb68d8684ed6c1536ecaa1ed6dd9212436484ee93e3f9773ffe2a",
+          "compiler_refs": 630,
+          "compiler_refs_ids_sha256": "bd416b058e5cac9acbd67f6c32aa78e7f50e611dfc5ecc603e327f79cfeb5dd6"
+        },
+        {
+          "base": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+          "sample_revision": "c477320b486e7ad1186b43991c66f972fb3b5cba",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 665,
+          "scip_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a",
+          "compiler_refs": 665,
+          "compiler_refs_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a"
+        },
+        {
+          "base": "d08c2b21ea2efc5af0a179c0c649b4742fcb039a",
+          "sample_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 665,
+          "scip_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a",
+          "compiler_refs": 665,
+          "compiler_refs_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a"
+        },
+        {
+          "base": "099d0469efcfacb32527bd9451a4fb62586ae537",
+          "sample_revision": "d08c2b21ea2efc5af0a179c0c649b4742fcb039a",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 665,
+          "scip_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a",
+          "compiler_refs": 665,
+          "compiler_refs_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a"
+        },
+        {
+          "base": "81ff7fe69e8c1d6d3323b4c521f46bb6049eeb18",
+          "sample_revision": "dc34f84fe6f3bd2a0c3654ca38a1b0ba40a84cd4",
+          "full": 665,
+          "path_rules": 665,
+          "scip": 665,
+          "scip_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a",
+          "compiler_refs": 665,
+          "compiler_refs_ids_sha256": "8b83ff84ea17123ca1e40dedc70c48b12eef094abc7cc72f30af91fef38e817a"
+        }
+      ]
+    },
+    {
+      "project": "serde-json",
+      "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709333",
+      "observed_by": "nextest-list",
+      "missed_failures": null,
+      "ranges": [
+        {
+          "base": "a91bfaf539aa7927ab88086d7a9ff522cb090f7a",
+          "sample_revision": "20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "4b2d7264cef72ef297058ef7d731e7d77574cf3e",
+          "sample_revision": "3c932c05f73bcbc7626db4e1959cbce075d7106e",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "83335eed01fcfe5f3cfb8064938df935e99e3d61",
+          "sample_revision": "4b2d7264cef72ef297058ef7d731e7d77574cf3e",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "8af71cc0d7ceecd53b9c9b5a9ac512e98d1c78e7",
+          "sample_revision": "4b4810a451a3095c7bcce792782e460cf1105d8d",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8",
+          "sample_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "4b4810a451a3095c7bcce792782e460cf1105d8d",
+          "sample_revision": "83335eed01fcfe5f3cfb8064938df935e99e3d61",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+          "sample_revision": "8c535a260ce561eaab4111aafc29038eb9f77ff3",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        },
+        {
+          "base": "3c932c05f73bcbc7626db4e1959cbce075d7106e",
+          "sample_revision": "a91bfaf539aa7927ab88086d7a9ff522cb090f7a",
+          "full": 144,
+          "path_rules": 144,
+          "scip": 144,
+          "scip_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1",
+          "compiler_refs": 144,
+          "compiler_refs_ids_sha256": "23dd0c618631322da36c1eb70f12886390c53f2129e3f48cf9d86a33cbaeb9f1"
+        }
+      ]
+    }
+  ],
+  "target_order_control": {
+    "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709347",
+    "upstream_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+    "planner": "22c697b3c50e9fbd50df59f77560acd2dcd49004",
+    "patch": "crossbeam-atomic-add.patch",
+    "features": [
+      "crossbeam-utils/atomic"
+    ],
+    "full": 20,
+    "failures": [
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i128"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i16"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i32"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i64"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i8"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u128"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u16"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u32"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u64"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u8"
+      ]
+    ],
+    "test_ids_sha256": "dd12a407bce5216bafc8fdd437abb44d0db0bfcd6ebd91d4c820c120ffcb24cb",
+    "source_patch_sha256": "32f2af3d0312f4d6e39b0e30c0b35243df8b702de51f961646d8e74a69d315e3",
+    "before": {
+      "wrapper": "2b226d9ca569836a714d3ff3966b6042e008a35c",
+      "test_first": {
+        "selected": 0,
+        "missed_failures": [
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_i128"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_i16"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_i32"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_i64"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_i8"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_u128"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_u16"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_u32"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_u64"
+          ],
+          [
+            "crossbeam-utils::atomic_cell",
+            "arithmetic_u8"
+          ]
+        ],
+        "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "target_records": 1,
+        "test_descriptors": {
+          "crossbeam-utils/benches/atomic_cell.rs": 10
+        }
+      },
+      "bench_first": {
+        "selected": 10,
+        "missed_failures": [],
+        "test_ids_sha256": "36ee6716cee86c5baabffdd0329671a7238138cbd3edc75df42581800bbd7985",
+        "target_records": 1,
+        "test_descriptors": {
+          "crossbeam-utils/tests/atomic_cell.rs": 20
+        }
+      }
+    },
+    "after": {
+      "wrapper": "22c697b3c50e9fbd50df59f77560acd2dcd49004",
+      "test_first": {
+        "selected": 10,
+        "missed_failures": [],
+        "test_ids_sha256": "36ee6716cee86c5baabffdd0329671a7238138cbd3edc75df42581800bbd7985",
+        "target_records": 2,
+        "test_descriptors": {
+          "crossbeam-utils/benches/atomic_cell.rs": 0,
+          "crossbeam-utils/tests/atomic_cell.rs": 20
+        }
+      },
+      "bench_first": {
+        "selected": 10,
+        "missed_failures": [],
+        "test_ids_sha256": "36ee6716cee86c5baabffdd0329671a7238138cbd3edc75df42581800bbd7985",
+        "target_records": 2,
+        "test_descriptors": {
+          "crossbeam-utils/benches/atomic_cell.rs": 0,
+          "crossbeam-utils/tests/atomic_cell.rs": 20
+        }
+      }
+    }
+  }
+}
