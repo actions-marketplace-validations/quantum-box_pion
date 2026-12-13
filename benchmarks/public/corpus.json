@@ -59,6 +59,18 @@
     "exclude": ["benchmarks"],
     "workspace_filters": true,
     "timings": [],
+    "target_order": {
+      "revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+      "package": "crossbeam-utils",
+      "target": "atomic_cell",
+      "features": ["crossbeam-utils/atomic"],
+      "paths": ["crossbeam-utils/src/atomic/atomic_cell.rs"],
+      "inverse_patch": "crossbeam-atomic-add.patch",
+      "expected_failures": [
+        "arithmetic_i8", "arithmetic_i16", "arithmetic_i32", "arithmetic_i64", "arithmetic_i128",
+        "arithmetic_u8", "arithmetic_u16", "arithmetic_u32", "arithmetic_u64", "arithmetic_u128"
+      ]
+    },
     "regressions": {
       "cc440fb": {
         "paths": ["crossbeam-utils/src/sync/sharded_lock.rs"],

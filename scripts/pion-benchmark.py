@@ -16,6 +16,11 @@ CORPUS = Path(__file__).resolve().parents[1] / "benchmarks/public/corpus.json"
 RECORDS_TOOLCHAIN = "nightly-2026-06-04"
 
 
+def fingerprint(cases):
+    identities = json.dumps(sorted(cases), separators=(",", ":")).encode()
+    return hashlib.sha256(identities).hexdigest()
+
+
 def main():
     corpus = json.loads(CORPUS.read_text())
     parser = argparse.ArgumentParser(description=__doc__)
@@ -23,7 +28,7 @@ def main():
     parser.add_argument("repo", type=Path, help="disposable, clean checkout of the workspace")
     parser.add_argument("pion", type=Path, help="path to the cargo-pion executable")
     parser.add_argument("output", type=Path, help="output directory outside the workspace checkout")
-    parser.add_argument("mode", choices=["history", "regressions", "timings"])
+    parser.add_argument("mode", choices=["history", "regressions", "timings", "target-order"])
     parser.add_argument(
         "--resume", action="store_true", help="skip finished historical or regression replays"
     )
@@ -51,10 +56,12 @@ def main():
     parser.add_argument("--test-threads", type=int, default=8, help="set nextest's max parallel tests")
     args = parser.parse_args()
     profile = corpus[args.project]
-    if args.resume and args.mode == "timings":
-        parser.error("timing runs require a new output directory for cold builds")
-    if args.compiler_wrapper and args.mode != "regressions" and not args.fixed_head_history:
-        parser.error("--compiler-wrapper requires regressions or fixed-head history")
+    if args.resume and args.mode in ("timings", "target-order"):
+        parser.error("cold builds require a new output directory")
+    if args.mode == "target-order" and (not args.compiler_wrapper or "target_order" not in profile):
+        parser.error("target-order requires a configured project and --compiler-wrapper")
+    if args.compiler_wrapper and args.mode not in ("regressions", "target-order") and not args.fixed_head_history:
+        parser.error("--compiler-wrapper requires regressions, target-order or fixed-head history")
     if args.reuse_scip_from and args.mode != "regressions":
         parser.error("--reuse-scip-from applies to regression replays")
     if args.fixed_head_history and args.mode != "history":
@@ -91,6 +98,9 @@ def main():
     bench.configure_runner()
     bench.resume = args.resume
     try:
+        if args.mode == "target-order":
+            bench.target_order(profile["target_order"])
+            return
         anchor = profile["anchor"]
         bench.git("switch", "--detach", anchor)
         bench.rules = bench.freeze_path_rules()
@@ -447,16 +457,19 @@ class Benchmark:
         )
         return json.loads(report.read_text())
 
+    def render(self, directory, mode, plan):
+        filter_file = directory / f"{mode}-filter.txt"
+        self.run(
+            self.pion + ["render", "--plan", str(plan), "--format", "nextest"],
+            directory / f"{mode}-render.log", stdout=filter_file,
+        )
+        return filter_file.read_text().strip()
+
     def selection(self, directory, owners, downstream, plans):
         selection = {"full": (None, None), "owner_only": (owners, None), "path_rules": (downstream, None)}
         for mode, plan in plans.items():
             packages = set(json.loads(plan.read_text())["crates"])
-            filter_file = directory / f"{mode}-filter.txt"
-            self.run(
-                self.pion + ["render", "--plan", str(plan), "--format", "nextest"],
-                directory / f"{mode}-render.log", stdout=filter_file,
-            )
-            selection[mode] = (packages, filter_file.read_text().strip())
+            selection[mode] = (packages, self.render(directory, mode, plan))
         return selection
 
     @staticmethod
@@ -493,6 +506,60 @@ class Benchmark:
             self.git("apply", str(patch))
         else:
             self.restore_production(parent, paths, retain_inline_tests=case.get("keep_inline_tests", False))
+
+    def target_order(self, case):
+        """Compile a real integration test and namesake bench in both orders."""
+        head, package, target = case["revision"], case["package"], case["target"]
+        self.git("switch", "--detach", head)
+        self.features = case["features"]
+        self.workspace_args = ["-p", package, "--test", target]
+        clean, _ = self.test(self.output, "fixed")
+        if not clean or any(clean.values()):
+            raise ValueError("target-order fixed control failed")
+        try:
+            self.reintroduce_regression(head, case)
+            diff = self.git("diff", "--no-ext-diff", "--no-color", "--full-index", head, "--")
+            full, _ = self.test(self.output, "full")
+            expected = {(f"{package}::{target}", name) for name in case["expected_failures"]}
+            if clean.keys() != full.keys() or {k for k, bad in full.items() if bad} != expected:
+                raise ValueError("target-order injected failure set differs")
+            orders = {}
+            for first, last in (("test", "bench"), ("bench", "test")):
+                folder = self.output / f"{first}-first"
+                refs = folder / "references"
+                refs.mkdir(parents=True)
+                for kind in (first, last):
+                    self.run(
+                        ["cargo", "check", "--locked", "-p", package, "--features", ",".join(self.features),
+                         "--" + kind, target, "--target-dir", str(folder / "target")],
+                        folder / f"{kind}.log",
+                        env={**self.env, "RUSTC_WORKSPACE_WRAPPER": str(self.compiler_wrapper),
+                             "PION_REFS_DIR": str(refs)},
+                    )
+                records = list(refs.glob(f"{target}*.test.json"))
+                if not records or any(refs.glob("*.failed")):
+                    raise ValueError(f"missing or failed target records in {refs}")
+                plan = folder / "plan.json"
+                self.run(self.pion + ["plan", "--base", head, "--refs", str(refs), "--format", "json"],
+                         folder / "plan.log", stdout=plan)
+                expression = self.render(folder, "selected", plan)
+                selected, _ = self.test(folder, "selected", filterset=expression or "none()")
+                audit = self.audit(folder, "selected", plan, self.output / "full.xml")
+                missed = sorted(expected - selected.keys())
+                if (any(full.get(k) != v for k, v in selected.items()) or
+                        audit["selected"] != len(selected) or len(audit["missed"]) != len(missed)):
+                    raise ValueError(f"target-order execution disagrees with audit in {folder}")
+                orders[first + "_first"] = {
+                    "selected": len(selected), "missed_failures": missed,
+                    "test_ids_sha256": fingerprint(selected), "target_records": len(records),
+                }
+            self.save(self.output / "order.json", {
+                "head": head, "source_patch_sha256": hashlib.sha256(diff.encode()).hexdigest(),
+                "full": len(full), "test_ids_sha256": fingerprint(full), "failures": sorted(expected),
+                "orders": orders,
+            })
+        finally:
+            self.git("restore", "--source=HEAD", "--", *case["paths"])
 
     def replay(self, revision, *, regression=None, fixed_head=None, extra=None):
         edits = [edit for edit in (regression, extra) if edit]
@@ -598,10 +665,9 @@ class Benchmark:
                         list(key) for key, failed in full.items() if failed and not cases.get(key, False)
                     ] if full_run else None,
                     "seconds": seconds,
+                    "test_ids_sha256": fingerprint(cases),
                 }
                 if restore:
-                    identities = json.dumps(sorted(cases), separators=(",", ":")).encode()
-                    methods[label]["test_ids_sha256"] = hashlib.sha256(identities).hexdigest()
                     methods[label]["executed"] = bool(cases) and seconds is not None
             report = {
                 "head": head, "base": base,

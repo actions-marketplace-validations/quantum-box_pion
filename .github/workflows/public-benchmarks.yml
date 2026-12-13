@@ -10,6 +10,7 @@ on:
       - scripts/pion-benchmark.py
       - benchmarks/public/corpus.json
       - benchmarks/public/crossbeam.Cargo.lock
+      - benchmarks/public/crossbeam-atomic-add.patch
       - benchmarks/public/crossbeam-guard-debug.patch
       - benchmarks/public/serde-json.Cargo.lock
       - benchmarks/public/serde-json-map-is-empty.patch
@@ -124,6 +125,21 @@ jobs:
             "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/pion-public" "$MODE" \
             --compiler-wrapper "$PWD/driver/target/release/pion-rustc" \
             --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
+      - name: Repeat Crossbeam history with a single build job
+        if: matrix.label == 'crossbeam-history'
+        run: |
+          python3 scripts/pion-benchmark.py crossbeam "$RUNNER_TEMP/upstream" \
+            "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/pion-repeat" history \
+            --compiler-wrapper "$PWD/driver/target/release/pion-rustc" --fixed-head-history \
+            --optional-path-edges --index-threads 2 --build-jobs 1 --test-threads 1
+          for original in "$RUNNER_TEMP"/pion-public/*/summary.json; do
+            case_dir="$(basename "$(dirname "$original")")"
+            jq -es '
+              all(.[]; .compiler_recording.failed_records == 0) and
+              (map([.head, .base, .compiler_recording.record_files,
+                   (.methods | map_values(.test_ids_sha256))]) | unique | length == 1)
+            ' "$original" "$RUNNER_TEMP/pion-repeat/$case_dir/summary.json"
+          done
       - name: Replay the baseline and the per-definition fallback
         if: matrix.compare_baseline
         env:
@@ -150,6 +166,29 @@ jobs:
               --reuse-scip-from "$RUNNER_TEMP/pion-public" \
               --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
           done
+      - name: Compile the integration test and namesake bench in both orders
+        if: matrix.label == 'crossbeam-guard-debug'
+        run: |
+          for variant in before after; do
+            wrapper="$RUNNER_TEMP/source-guard/driver/target/release/pion-rustc"
+            if [[ "$variant" == after ]]; then wrapper="$PWD/driver/target/release/pion-rustc"; fi
+            # Hold the planner constant to isolate the wrapper change.
+            python3 scripts/pion-benchmark.py crossbeam "$RUNNER_TEMP/upstream" \
+              "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/order-$variant" target-order \
+              --compiler-wrapper "$wrapper" --build-jobs 2 --test-threads 4
+          done
+          jq -es '
+            .[0] as $before | .[1] as $after |
+            (map(del(.orders)) | unique | length == 1) and
+            $before.orders.test_first.selected == 0 and
+            $before.orders.test_first.missed_failures == $before.failures and
+            $before.orders.bench_first.missed_failures == [] and
+            $after.orders.test_first == $after.orders.bench_first and
+            $after.orders.test_first.target_records == 2 and
+            $after.orders.test_first.missed_failures == [] and
+            $after.orders.test_first.selected == ($after.failures | length) and
+            $after.orders.test_first.selected < $after.full
+          ' "$RUNNER_TEMP"/order-{before,after}/order.json
       - name: Verify the paired regression results
         if: matrix.compare_baseline
         env:
@@ -220,6 +259,33 @@ jobs:
             ${{ runner.temp }}/pion-public/*/*.log
             ${{ runner.temp }}/pion-public/*/*.txt
           if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload both Crossbeam history recordings
+        if: matrix.label == 'crossbeam-history' && !cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: crossbeam-history-repeat
+          path: |
+            ${{ runner.temp }}/pion-public/*/compiler-check-*/references/*.json
+            ${{ runner.temp }}/pion-repeat/*/*.json
+            ${{ runner.temp }}/pion-repeat/*/compiler-check-*/references/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the target order control
+        if: matrix.label == 'crossbeam-guard-debug' && !cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: crossbeam-target-order
+          path: |
+            ${{ runner.temp }}/order-*/*.json
+            ${{ runner.temp }}/order-*/*.xml
+            ${{ runner.temp }}/order-*/*.log
+            ${{ runner.temp }}/order-*/*-first/*.json
+            ${{ runner.temp }}/order-*/*-first/*.xml
+            ${{ runner.temp }}/order-*/*-first/*.txt
+            ${{ runner.temp }}/order-*/*-first/*.log
+            ${{ runner.temp }}/order-*/*-first/references/*.json
+          if-no-files-found: error
           retention-days: 14
       - name: Upload paired regression evidence
         if: ${{ matrix.compare_baseline && !cancelled() }}
