@@ -6,12 +6,18 @@
 //! them after changing the fixture workspace or the wrapper:
 //!
 //! ```bash
-//! cargo +<nightly> build --manifest-path driver/Cargo.toml
-//! rm -rf tests/fixtures/records
+//! nightly=nightly-2026-06-04
+//! cargo +"$nightly" build --locked --manifest-path driver/Cargo.toml
+//! scratch="$(mktemp -d)"
 //! cd tests/fixtures/workspace
 //! RUSTC_WORKSPACE_WRAPPER=$PWD/../../../driver/target/debug/pion-rustc \
-//!   PION_REFS_DIR=$PWD/../records \
-//!   cargo +<nightly> check --all-targets --target-dir ../../../target/tmp/refs-target
+//!   PION_REFS_DIR="$scratch/refs" \
+//!   cargo +"$nightly" check --all-targets --target-dir "$scratch/target"
+//! # The fixture has unique target names. Keep its filenames independent of Cargo hashes.
+//! for file in "$scratch"/refs/*.json; do
+//!   name="$(basename "$file" | sed -E 's/-[0-9a-f]+[.]/./')"
+//!   cp "$file" "../records/$name"
+//! done
 //! ```
 
 use std::collections::BTreeMap;

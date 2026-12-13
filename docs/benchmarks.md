@@ -2,13 +2,84 @@
 
 This benchmark compares path rules with Pion on public Rust workspaces. It measures how many tests each method selects, which failures it catches when a fixed regression is reintroduced, and how much time it takes to plan and run the selection.
 
+## Three upstream regressions
+
+In a [paired CI run](https://github.com/quantum-box/pion/actions/runs/49118991674), paths plus downstream crates selected **947** tests across three replays. Pion selected **159 with SCIP** and **144 with compiler references**. All three methods caught all three failures. The reductions in selected tests were **83.2%** and **84.8%**. Crossbeam accounts for 659 of the 947 tests, so these totals depend heavily on the mix of replays. For the two serde_json cases alone the reductions were 50.7% and 50.3%.
+
+Each cell reports **tests selected / failures missed**. Each row used one runner, one regressed source tree, one feature set and one SCIP index for three Pion revisions. Each revision built its own compiler wrapper and recorded fresh references. The fixed builds passed with the same test identities. Nextest ran both final reference selections, and each reproduced the expected failure.
+
+| Replay | Paths + downstream | SCIP before | SCIP with per-definition fallback | SCIP with receiver links | Compiler refs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [serde_json number precision](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709336) | 147 / 0 | 147 / 0 | 147 / 0 | 76 / 0 | 117 / 0 |
+| [serde_json f32 equality](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709358) | 141 / 0 | 141 / 0 | 141 / 0 | 66 / 0 | 26 / 0 |
+| [Crossbeam guard formatting](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709347) | 659 / 0 | 0 / 1 | 659 / 0 | 17 / 0 | 1 / 0 |
+
+The serde_json baseline (`003049e`) already had the [first reference fixes](#serde_json-before-and-after-the-reference-fixes) and widened an empty plan. The Crossbeam baseline (`26f021a`) predates that fallback. The middle revision (`2b226d9`) checks each edited production definition independently. The final revision (`22c697b`) also follows users of receiver types. The path and compiler counts stayed the same across the three versions within each row.
+
+- For [number precision](https://github.com/serde-rs/json/commit/738afebc1a1b8d7cd9d4ce4a4696a89f9772816b), the `deserialize_any!` macro writes methods on `Number`. The replay enables `arbitrary_precision`. SCIP and the compiler selected 74 tests in common, with 2 unique to SCIP and 43 unique to the compiler.
+- For [f32 equality](https://github.com/serde-rs/json/commit/80a5406cceca26e72e94b150b2a22547230ac480), `as_f32` reaches the `eq_f32` callback of a macro that implements `PartialEq` for `Value`. Under default features the two selections shared 19 tests. SCIP alone selected 47 and the compiler alone selected 7.
+- For [Crossbeam](https://github.com/crossbeam-rs/crossbeam/commit/cc440fb2cd1425d2472016d69e8d1537a1fc8907), the [inverse patch](../benchmarks/public/crossbeam-guard-debug.patch) restores the old `Debug::fmt` bodies and keeps the fixed bounds. SCIP follows the guard types through methods such as `read()` to `guard_debug`. Compiler references selected just that test. The path selection covered the full suite excluding the benchmarks package, so its outcome came from that full run.
+
+## When one change masks another
+
+The two mixed replays combine each upstream number regression with the same [synthetic change to Map::is_empty](../benchmarks/public/serde-json-map-is-empty.patch). On its own that change fails only `test_append`. The number change alone fails only the original regression test. Combining them fails both. These are two stress tests of the same upstream bugs and one injected fault.
+
+| Replay | Paths + downstream | SCIP before | SCIP with per-definition fallback | SCIP with receiver links | Compiler refs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Precision + map](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709114) | 147 / 0 | 1 / 1 | 147 / 0 | 76 / 0 | 117 / 0 |
+| [f32 + map](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709327) | 141 / 0 | 1 / 1 | 141 / 0 | 66 / 0 | 27 / 0 |
+| Both replays | 288 / 0 | 2 / 2 | 288 / 0 | 142 / 0 | 144 / 0 |
+
+The earlier SCIP plan contained `test_append`, so its empty-plan check never ran. It missed both number failures. The per-definition check restored coverage by running the crate and its dependents. The receiver links then removed 146 of those 288 selections while retaining both failures in each replay.
+
+## When a test and a benchmark have the same name
+
+Two Crossbeam history runs produced [4,545](https://github.com/quantum-box/pion/actions/runs/49115839953/job/151085781862) and [4,583](https://github.com/quantum-box/pion/actions/runs/49116279744/job/151087162176) compiler selections. The same 19 tests in `crossbeam-utils::atomic_cell` disappeared from two ranges. Both `tests/atomic_cell.rs` and `benches/atomic_cell.rs` compile with `--test`. Each wrote `atomic_cell.test.json`, so only the last one survived. The wrapper now includes Cargo's unit metadata in record and failure filenames and excludes benchmark descriptors from runnable tests.
+
+The [order control](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709347) uses the same planner for both wrappers and fresh Cargo targets for each order. The 20 integration tests all pass on the fixed revision. A [synthetic change](../benchmarks/public/crossbeam-atomic-add.patch) makes `fetch_add` add one too many, failing the arithmetic tests for ten integer types. This is one injected fault, reported separately from the upstream replays.
+
+| Compilation order | Old wrapper (`2b226d9`) selected / missed | New wrapper (`22c697b`) selected / missed |
+| --- | ---: | ---: |
+| Test then benchmark | 0 / 10 | 10 / 0 |
+| Benchmark then test | 10 / 0 | 10 / 0 |
+
+The old plan in the first row listed two benchmark names, which matched zero runnable tests. Each new recording retained both source files, with 20 test descriptors in the integration target and zero in the benchmark. Both new selections reproduced exactly the ten failures.
+
+## Cumulative history with the updated planner
+
+| Workspace | Ranges | Paths + downstream | SCIP | Compiler refs | Misses |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Crossbeam](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709355) | 8 | 5,320 | 4,362 | 4,583 | Unmeasured |
+| [serde_json](https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709333) | 8 | 1,152 | 1,152 | 1,152 | Unmeasured |
+
+The path rule selected the full nextest inventory in all 16 ranges. Each range ends at the pinned workspace head, so the counts include the same tests across multiple ranges. Crossbeam was built twice, with two Cargo jobs and then one. Both recordings produced 63 files, up from 59. Every range selected identical test IDs in both builds. The two reference methods saved 18.0% and 13.9% respectively on Crossbeam. Neither reduced the serde_json inventory.
+
+Receiver links can widen a selection. The [run before formatting links](https://github.com/quantum-box/pion/actions/runs/49114393670/job/151081248909) selected 4,344 Crossbeam tests with SCIP. Three ranges gained six sharded-lock tests each and none lost tests.
+
+### What the savings cost
+
+Each serde_json job also measured one invocation of each method on the same runner. The table adds planning to the subsequent nextest command with a populated build cache. Times are seconds.
+
+| Replay | Paths, plan + run | SCIP, plan + run | Compiler, plan + run | Build SCIP index | Plain check | Check with wrapper |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Number precision | 0.003 + 0.447 | 0.260 + 0.205 | 0.162 + 0.244 | 5.58 | 7.48 | 7.60 |
+| f32 equality | 0.003 + 0.490 | 0.282 + 0.217 | 0.166 + 0.190 | 6.19 | 8.30 | 8.23 |
+
+In both jobs SCIP roughly halved the number of tests while planning consumed the time saved on the test command. The index or compiler records already existed for these plans. The two checks used separate empty Cargo target directories. These are single observations in a fixed order, so small timing differences can reflect noise. The Crossbeam path selection was derived from the full run and has no separate execution time.
+
+The [verified results](../benchmarks/public/ci-reference-selection.json) record test identity hashes, missed tests, paths to failures, and planning, indexing and Cargo check times. Selection reductions measure test counts. Indexing and recording take time, and reduced counts need not make CI faster. A receiver link is a static approximation. Other changes can still escape detection, as the [earlier ripgrep replays](#reintroduced-regressions) illustrate.
+
 ## Selection by commit
+
+The following single-commit and cumulative measurements use the earlier Pion revision `48297ba`. They predate the per-definition fallback and receiver links.
 
 | Workspace | Diffs | Full suite | Owner paths | Paths + downstream | Pion Cargo | Pion SCIP | SCIP reduction vs. downstream paths |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | ripgrep | 16 | 20,854 | 6,619 | 10,710 | 9,850 | 4,125 | 61.5% |
 | regex | 12 | 6,886 | 3,255 | 4,054 | 4,590 | 2,672 | 34.1% |
 | clap | 12 | 16,650 | 10,930 | 11,123 | 10,833 | 10,672 | 4.1% |
+
+SCIP selected fewer tests than downstream paths on **24 of 40 commits**, the same number on 14, and more on two. Its total fell from 25,887 to 17,469, a **32.5%** reduction. The median of the 40 individual percentage reductions was **8.1%**. The total gives more weight to changes with large path selections. Both increases came from clap, with [1,231 vs. 1,220](https://github.com/clap-rs/clap/commit/7b2ad34cfd8742757ebd9f5b3e9211cbb66f7c2f) and [85 vs. 9](https://github.com/clap-rs/clap/commit/0b83f878fc82bc1e6d939067ea298e613216118e).
 
 | Workspace | Median paths + downstream | Median Pion Cargo | Median Pion SCIP |
 | --- | ---: | ---: | ---: |
@@ -30,7 +101,7 @@ For each of the 40 single-commit samples, this comparison retains its original b
 | regex | 12 | 6,900 | 6,659 | 6,805 | 6,805 | 6,740 | 1.0% |
 | clap | 12 | 16,932 | 16,775 | 16,901 | 16,901 | 16,653 | 1.5% |
 
-Across all 40 ranges, SCIP selected **43,858** tests versus **44,638** with downstream paths, a **1.7%** reduction. For the widest range in each workspace, both selected the entire suite.
+Across all 40 ranges, SCIP selected **43,858** tests versus **44,638** with downstream paths, a **1.7%** reduction. Only three ranges had fewer selections with SCIP. The other 37 were tied. For the widest range in each workspace, both selected the entire suite.
 
 ## Optional dependencies in path rules
 
@@ -49,6 +120,8 @@ The same commit inventories also support a wider path baseline. This variant inc
 | ripgrep | 6 | 12 | 8 | 0 | 0 | 5 |
 | regex | 2 | 2 | 0 | 0 | 0 | 0 |
 | clap | 3 | 4 | 0 | 0 | 0 | 0 |
+
+Across these 11 replays at `48297ba`, downstream paths selected 5,535 tests and caught all 18 failures. SCIP selected 4,282 tests and missed five failures in three ripgrep replays. These older results show why a count reduction needs a separate check against full-suite outcomes.
 
 Each replay starts from a passing upstream fix. The benchmark restores the original production code while preserving the upstream regression tests, then runs the full suite and each selection. A miss is a failed test in the full run that the selection did not catch. The comparison uses the nextest binary ID and test name. The ripgrep #3503 replay enables PCRE2 so its regression test exercises the failing path.
 
@@ -93,7 +166,7 @@ The paired checks used separate empty target directories and a shared download c
 
 Nextest times include the build and test command. Warm times are medians of three rounds after a priming run for each method. Cold times come from one run per method with an empty Cargo target directory and a populated download cache. Planning and indexing were measured separately. The base-index runs use the index of the parent commit and execute the selected tests on the head commit. The timing samples share a machine with other work, so small differences are noisy. Runner setup, index transfer and other CI jobs are outside the measurement. In the two base-index comparisons, the base and head indexes selected identical test identities within each workspace, 213 in regex and 96 in clap.
 
-## GitHub Actions results on Crossbeam and serde_json
+## Earlier GitHub Actions results on Crossbeam and serde_json
 
 These measurements ran on GitHub-hosted Ubuntu 24.04 x64 runners with Rust nightly-2026-06-04. Each workspace contributes eight cumulative diffs ending at its pinned head. A single SCIP index, compiler recording and nextest inventory describe each head. The path baseline follows a frozen table including all declared optional workspace edges.
 
@@ -130,11 +203,35 @@ Compiler references caught both failures with 50.3% fewer test executions than d
 
 The precision change is inside the local `deserialize_any!` macro. Its generated methods were disconnected from the changed macro definition. In the f32 equality case, SCIP connects `as_f32` to `eq_f32` but gives no call path from the macro-generated `PartialEq` implementations to the comparison assertions. The compiler knew the generated implementations, but Pion recorded only explicit method calls and paths, leaving out overloaded operators inside `assert_eq!` and `assert_ne!`. It also discarded references to items in the integration target `tests/test.rs`, whose crate name `test` collided with the sysroot crate's name. That removed edges from the test bodies to their runnable descriptors.
 
-The compiler wrapper now records the links from macro definitions to generated items and resolves overloaded binary operators. It checks where a same-named crate came from before filtering sysroot references. The SCIP plan uses the Cargo dependency scope when an attributed production edit leaves the plan empty. In these single-package replays that fallback runs the full suite. The [paired results](../benchmarks/public/ci-serde-json-before-after.json) include the failing test identities, the compiler paths to both tests, and the CI jobs.
+The compiler wrapper began recording links from macro definitions to generated items and resolving overloaded binary operators. It checks where a same-named crate came from before filtering sysroot references. At `844ac16`, the SCIP plan used the Cargo dependency scope when an attributed production edit left the plan empty. In these single-package replays that fallback ran the full suite. The [paired results](../benchmarks/public/ci-serde-json-before-after.json) include the failing test identities, the compiler paths to both tests, and the CI jobs.
 
 ## Reproduce
 
-The measurements used Pion 0.1.9 at [48297ba](https://github.com/quantum-box/pion/commit/48297ba67d3d1c2033a8749ff4b569cfd0dd158c), Rust and rust-analyzer 1.99.1, and cargo-nextest 0.9.148 on an Apple M5 Pro with 64 GB RAM. Nextest used eight test threads. Cargo used up to eight build jobs, with two for the compiler-reference replays. The saved [corpus](../benchmarks/public/corpus.json) pins the workspaces and cases. The regex lockfile seed records the registry resolution used in the benchmark. Cargo can adjust workspace entries when checking out earlier regex revisions.
+### Paired CI replays
+
+The [per-test CSV](../benchmarks/public/ci-reference-tests.csv) contains one row per test in each of the five regression and mixed-change replays. A `1` in `failed` means the test failed in the full run. A `1` in a selection column means that method selected it. Filter on `failed=1` and a selection column equal to `0` to inspect misses. The following offline check recounts each selection, verifies the hashes of the selected test identities and checks the missed failures against the JSON.
+
+```sh
+python3 scripts/pion-benchmark-report.py --check
+```
+
+Run the [public benchmarks workflow](../.github/workflows/public-benchmarks.yml) with `workflow_dispatch` to repeat the comparison at a new revision. The workflow needs the pinned Pion commits in the Git history. The jobs run on Ubuntu 24.04 with cargo-nextest 0.9.148 and nightly-2026-06-04. The CLI builds on Rust 1.99.1. Add `--mixed` to a serde_json regression command to run the injected change alone as a control before combining the changes.
+
+During the 14-day artifact retention period, use the following commands from a Pion checkout to regenerate the JSON. The [report script](../scripts/pion-benchmark-report.py) checks JUnit test identities and outcomes, nextest inventories, plan audits, reference records and the shared index. With a new run ID, expect new timings, hashes and job links.
+
+```sh
+run=49118991674
+out="$(mktemp -d)"
+gh run download "$run" --repo quantum-box/pion --dir "$out"
+gh run view "$run" --repo quantum-box/pion --json url,headSha,jobs,conclusion > "$out/run.json"
+python3 scripts/pion-benchmark-report.py "$out" --tests-csv "$out/tests.csv" > "$out/verified.json"
+diff -u benchmarks/public/ci-reference-selection.json "$out/verified.json"
+diff -u benchmarks/public/ci-reference-tests.csv "$out/tests.csv"
+```
+
+### Original local measurements
+
+The local measurements used Pion 0.1.9 at [48297ba](https://github.com/quantum-box/pion/commit/48297ba67d3d1c2033a8749ff4b569cfd0dd158c), Rust and rust-analyzer 1.99.1, and cargo-nextest 0.9.148 on an Apple M5 Pro with 64 GB RAM. Nextest used eight test threads. Cargo used up to eight build jobs, with two for the compiler-reference replays. The saved [corpus](../benchmarks/public/corpus.json) pins the workspaces and cases. The regex lockfile seed records the registry resolution used in the benchmark. Cargo can adjust workspace entries when checking out earlier regex revisions.
 
 From a Pion checkout, build the CLI and clone the workspace you want to measure. Use a clean, disposable clone with enough history for the pinned revision and its parents. The script leaves the per-revision inventories or JUnit reports, plans, filters and timings in the specified output directory.
 
