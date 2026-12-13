@@ -1,0 +1,321 @@
+name: Public selection benchmarks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - codex/public-selection-benchmarks
+    paths:
+      - .github/workflows/public-benchmarks.yml
+      - scripts/pion-benchmark.py
+      - benchmarks/public/corpus.json
+      - benchmarks/public/crossbeam.Cargo.lock
+      - benchmarks/public/crossbeam-atomic-add.patch
+      - benchmarks/public/crossbeam-guard-debug.patch
+      - benchmarks/public/serde-json.Cargo.lock
+      - benchmarks/public/serde-json-map-is-empty.patch
+      - src/**
+      - driver/**
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Replay the original empty selections for all three upstream bugs.
+      # Mixed cases start at the first fix to isolate its nonempty-plan gap.
+      BASELINE: ${{ matrix.mixed && '003049e3638849e1133c068d94f210dc28e38070' || '26f021a42c4ab4ec72d15d111e87cbcff59efd05' }}
+      GUARD: 2b226d9ca569836a714d3ff3966b6042e008a35c
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: crossbeam-history
+            project: crossbeam
+            mode: history
+            threads: 1
+          - label: crossbeam-guard-debug
+            project: crossbeam
+            mode: regressions
+            case: cc440fb
+            threads: 4
+            compare_baseline: true
+          - label: serde-json-history
+            project: serde-json
+            mode: history
+            threads: 4
+          - label: serde-json-number-precision
+            project: serde-json
+            mode: regressions
+            case: 738afeb
+            threads: 4
+            compare_baseline: true
+          - label: serde-json-f32-equality
+            project: serde-json
+            mode: regressions
+            case: 80a5406
+            threads: 4
+            compare_baseline: true
+          - label: serde-json-number-precision-mixed
+            project: serde-json
+            mode: regressions
+            case: 738afeb
+            threads: 4
+            compare_baseline: true
+            mixed: true
+          - label: serde-json-f32-equality-mixed
+            project: serde-json
+            mode: regressions
+            case: 80a5406
+            threads: 4
+            compare_baseline: true
+            mixed: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install cargo-nextest
+        run: |
+          archive="$RUNNER_TEMP/cargo-nextest.tar.gz"
+          mkdir -p "$RUNNER_TEMP/pion-nextest"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.148/cargo-nextest-0.9.148-x86_64-unknown-linux-gnu.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 223ba936714cc861a9cdedad5a8eb664dfdd69d6fbdf6cea6aa8184f523290dc "$archive" |
+            sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pion-nextest" cargo-nextest
+          printf '%s\n' "$RUNNER_TEMP/pion-nextest" >> "$GITHUB_PATH"
+      - name: Build Pion and the compiler wrapper
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup toolchain install nightly-2026-06-04 --profile minimal \
+            --component rust-analyzer --component rustc-dev --component llvm-tools
+          cargo +1.99.1 build --locked --bin cargo-pion
+          cargo +nightly-2026-06-04 build --locked --release --manifest-path driver/Cargo.toml
+      - name: Check compiler recording and failure recovery
+        if: matrix.label == 'crossbeam-guard-debug'
+        run: cargo +nightly-2026-06-04 test --locked --release --manifest-path driver/Cargo.toml
+      - name: Fetch the pinned public workspace
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: |
+          url="$(jq -er --arg project "$PROJECT" '.[$project].url' benchmarks/public/corpus.json)"
+          anchor="$(jq -er --arg project "$PROJECT" '.[$project].anchor' benchmarks/public/corpus.json)"
+          git init --quiet "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" fetch --quiet --depth=120 "$url" "$anchor"
+          git -C "$RUNNER_TEMP/upstream" switch --quiet --detach FETCH_HEAD
+      - name: Compare the selections
+        env:
+          PROJECT: ${{ matrix.project }}
+          MODE: ${{ matrix.mode }}
+          CASE: ${{ matrix.case }}
+          MIXED: ${{ matrix.mixed }}
+          TEST_THREADS: ${{ matrix.threads }}
+        run: |
+          if [[ "$MODE" == history ]]; then
+            args=(--fixed-head-history)
+          else
+            args=(--case "$CASE")
+            if [[ "$MIXED" == true ]]; then args+=(--mixed); fi
+          fi
+          python3 scripts/pion-benchmark.py "$PROJECT" "$RUNNER_TEMP/upstream" \
+            "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/pion-public" "$MODE" \
+            --compiler-wrapper "$PWD/driver/target/release/pion-rustc" \
+            --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
+      - name: Repeat Crossbeam history with a single build job
+        if: matrix.label == 'crossbeam-history'
+        run: |
+          python3 scripts/pion-benchmark.py crossbeam "$RUNNER_TEMP/upstream" \
+            "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/pion-repeat" history \
+            --compiler-wrapper "$PWD/driver/target/release/pion-rustc" --fixed-head-history \
+            --optional-path-edges --index-threads 2 --build-jobs 1 --test-threads 1
+          for original in "$RUNNER_TEMP"/pion-public/*/summary.json; do
+            case_dir="$(basename "$(dirname "$original")")"
+            jq -es '
+              all(.[]; .compiler_recording.failed_records == 0) and
+              (map([.head, .base, .compiler_recording.record_files,
+                   (.methods | map_values(.test_ids_sha256))]) | unique | length == 1)
+            ' "$original" "$RUNNER_TEMP/pion-repeat/$case_dir/summary.json"
+          done
+      - name: Replay the baseline and the per-definition fallback
+        if: matrix.compare_baseline
+        env:
+          PROJECT: ${{ matrix.project }}
+          CASE: ${{ matrix.case }}
+          MIXED: ${{ matrix.mixed }}
+          TEST_THREADS: ${{ matrix.threads }}
+        run: |
+          args=(--case "$CASE")
+          if [[ "$MIXED" == true ]]; then args+=(--mixed); fi
+          for variant in before guard; do
+            revision="$BASELINE"
+            if [[ "$variant" == guard ]]; then revision="$GUARD"; fi
+            checkout="$RUNNER_TEMP/source-$variant"
+            git worktree add --detach "$checkout" "$revision"
+            (
+              cd "$checkout"
+              cargo +1.99.1 build --locked --bin cargo-pion
+              cargo +nightly-2026-06-04 build --locked --release --manifest-path driver/Cargo.toml
+            )
+            python3 scripts/pion-benchmark.py "$PROJECT" "$RUNNER_TEMP/upstream" \
+              "$checkout/target/debug/cargo-pion" "$RUNNER_TEMP/pion-$variant" regressions \
+              --compiler-wrapper "$checkout/driver/target/release/pion-rustc" \
+              --reuse-scip-from "$RUNNER_TEMP/pion-public" \
+              --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
+          done
+      - name: Compile the integration test and namesake bench in both orders
+        if: matrix.label == 'crossbeam-guard-debug'
+        run: |
+          for variant in before after; do
+            wrapper="$RUNNER_TEMP/source-guard/driver/target/release/pion-rustc"
+            if [[ "$variant" == after ]]; then wrapper="$PWD/driver/target/release/pion-rustc"; fi
+            # Hold the planner constant to isolate the wrapper change.
+            python3 scripts/pion-benchmark.py crossbeam "$RUNNER_TEMP/upstream" \
+              "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/order-$variant" target-order \
+              --compiler-wrapper "$wrapper" --build-jobs 2 --test-threads 4
+          done
+          jq -es '
+            .[0] as $before | .[1] as $after |
+            (map(del(.orders)) | unique | length == 1) and
+            $before.orders.test_first.selected == 0 and
+            $before.orders.test_first.missed_failures == $before.failures and
+            $before.orders.bench_first.missed_failures == [] and
+            $after.orders.test_first == $after.orders.bench_first and
+            $after.orders.test_first.target_records == 2 and
+            $after.orders.test_first.missed_failures == [] and
+            $after.orders.test_first.selected == ($after.failures | length) and
+            $after.orders.test_first.selected < $after.full
+          ' "$RUNNER_TEMP"/order-{before,after}/order.json
+      - name: Verify the paired regression results
+        if: matrix.compare_baseline
+        env:
+          PROJECT: ${{ matrix.project }}
+          CASE: ${{ matrix.case }}
+          MIXED: ${{ matrix.mixed }}
+        run: |
+          if [[ "$MIXED" == true ]]; then CASE="$CASE-mixed"; fi
+          jq --exit-status --slurp --arg project "$PROJECT" '
+            def inputs_key: [.head, .toolchain, .features, .source_patch_sha256, .scip_index_sha256,
+                             .expected_failures, .extra_only_failures, .methods.full.test_ids_sha256];
+            .[0] as $before | .[1] as $guard | .[2] as $after |
+            (map(inputs_key) | unique | length == 1) and
+            all(.[]; .compiler_recording.record_files > 0 and .compiler_recording.failed_records == 0 and
+                .methods.path_rules.test_ids_sha256 == .methods.full.test_ids_sha256 and
+                .methods.path_rules.missed_failures == []) and
+            $guard.methods.compiler_refs.missed_failures == [] and
+            $after.methods.compiler_refs.missed_failures == [] and
+            (if $after.additional_patch then
+               $before.failures == 2 and $before.methods.scip.selected == 1 and
+               $before.methods.compiler_refs.missed_failures == [] and
+               $before.methods.scip.missed_failures == ($before.expected_failures - $before.extra_only_failures)
+             else
+               $before.failures == 1 and $before.methods.scip.selected == 0 and
+               $before.methods.scip.missed_failures == $before.expected_failures and
+               (if $project == "serde-json" then
+                  $before.methods.compiler_refs.selected == 0 and
+                  $before.methods.compiler_refs.missed_failures == $before.expected_failures
+                else
+                  $before.methods.compiler_refs.selected == 1 and
+                  $before.methods.compiler_refs.missed_failures == []
+                end)
+             end) and
+            $guard.methods.scip.test_ids_sha256 == $after.methods.full.test_ids_sha256 and
+            $guard.methods.scip.missed_failures == [] and
+            $after.methods.scip.executed and $after.methods.compiler_refs.executed and
+            $after.methods.scip.missed_failures == [] and
+            $after.methods.scip.selected < $after.methods.full.selected and
+            $after.methods.compiler_refs.selected < $after.methods.full.selected
+          ' "$RUNNER_TEMP"/pion-{before,guard,public}/"$CASE"/summary.json
+          jq -n --arg before "$(git -C "$RUNNER_TEMP/source-before" rev-parse HEAD)" \
+            --arg guard "$(git -C "$RUNNER_TEMP/source-guard" rev-parse HEAD)" --arg after "$(git rev-parse HEAD)" \
+            '{before: $before, guard: $guard, after: $after}' > "$RUNNER_TEMP/pion-public/$CASE/revisions.json"
+      - name: Summarize the measured cases
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            printf '| Pion | Revision | Full | Paths + downstream | SCIP | Compiler refs | Failures | Paths / SCIP / compiler misses |\n'
+            printf '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n'
+            for replay in pion-before pion-guard pion-public; do
+              revision="$GITHUB_SHA"
+              [[ "$replay" != pion-before ]] || revision="$BASELINE"
+              [[ "$replay" != pion-guard ]] || revision="$GUARD"
+              for result in "$RUNNER_TEMP/$replay"/*/summary.json; do
+                [[ -f "$result" ]] || continue
+                jq -r --arg pion "${revision:0:7}" '
+                .methods as $m |
+                (.failures // "—") as $failures |
+                (if .failures == null then "—"
+                 else [$m.path_rules, $m.scip, $m.compiler_refs]
+                      | map(.missed_failures | length | tostring) | join(" / ") end) as $misses |
+                "| \($pion) | \(.base[:7])..\(.head[:7]) | \($m.full.selected) | \($m.path_rules.selected) | \($m.scip.selected) | \($m.compiler_refs.selected) | \($failures) | \($misses) |"
+                ' "$result"
+              done
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload benchmark evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.label }}
+          path: |
+            ${{ runner.temp }}/pion-public/path-rules.json
+            ${{ runner.temp }}/pion-public/*/*.json
+            ${{ runner.temp }}/pion-public/*/*.xml
+            ${{ runner.temp }}/pion-public/*/*.log
+            ${{ runner.temp }}/pion-public/*/*.txt
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload both Crossbeam history recordings
+        if: matrix.label == 'crossbeam-history' && !cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: crossbeam-history-repeat
+          path: |
+            ${{ runner.temp }}/pion-public/*/compiler-check-*/references/*.json
+            ${{ runner.temp }}/pion-repeat/*/*.json
+            ${{ runner.temp }}/pion-repeat/*/compiler-check-*/references/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the target order control
+        if: matrix.label == 'crossbeam-guard-debug' && !cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: crossbeam-target-order
+          path: |
+            ${{ runner.temp }}/order-*/*.json
+            ${{ runner.temp }}/order-*/*.xml
+            ${{ runner.temp }}/order-*/*.log
+            ${{ runner.temp }}/order-*/*-first/*.json
+            ${{ runner.temp }}/order-*/*-first/*.xml
+            ${{ runner.temp }}/order-*/*-first/*.txt
+            ${{ runner.temp }}/order-*/*-first/*.log
+            ${{ runner.temp }}/order-*/*-first/references/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload paired regression evidence
+        if: ${{ matrix.compare_baseline && !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.label }}-paired
+          path: |
+            ${{ runner.temp }}/pion-before/*/*.json
+            ${{ runner.temp }}/pion-before/*/*.xml
+            ${{ runner.temp }}/pion-before/*/*.log
+            ${{ runner.temp }}/pion-before/*/*.txt
+            ${{ runner.temp }}/pion-before/path-rules.json
+            ${{ runner.temp }}/pion-before/*/compiler-check-*/references/*.json
+            ${{ runner.temp }}/pion-guard/*/*.json
+            ${{ runner.temp }}/pion-guard/*/*.xml
+            ${{ runner.temp }}/pion-guard/*/*.log
+            ${{ runner.temp }}/pion-guard/*/*.txt
+            ${{ runner.temp }}/pion-guard/path-rules.json
+            ${{ runner.temp }}/pion-guard/*/compiler-check-*/references/*.json
+            ${{ runner.temp }}/pion-public/*/index.scip
+            ${{ runner.temp }}/pion-public/*/compiler-check-*/references/*.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,6 +1,6 @@
 {
 "package":"fx-core",
-"record_ms":7,
+"record_ms":13,
 "definitions":[
 {"id":"fx_core::config::Limit","name":"Limit","callable":false,"file":"core/src/config.rs","first_line":3,"last_line":3},
 {"id":"fx_core::config::{impl#0}","name":"{impl#0}","callable":false,"file":"core/src/config.rs","first_line":5,"last_line":9},
@@ -21,7 +21,7 @@
 {"id":"fx_core::token::tests::token_roundtrip#1","name":"token_roundtrip#1","callable":true,"file":"core/src/token.rs","first_line":18,"last_line":20},
 {"id":"fx_core::LIMIT","name":"LIMIT","callable":false,"file":"core/src/lib.rs","first_line":4,"last_line":4},
 {"id":"fx_core::core","name":"core","callable":true,"file":"core/src/lib.rs","first_line":6,"last_line":6},
-{"id":"fx_core::main","name":"main","callable":true,"file":"core/src/lib.rs","first_line":1,"last_line":1},
+{"id":"fx_core::main","name":"main","callable":true},
 {"id":"fx_core::config::{impl#0}::default","name":"default","callable":true,"file":"core/src/config.rs","first_line":6,"last_line":8},
 {"id":"fx_core::config::{impl#1}::Err","name":"Err","callable":false,"file":"core/src/config.rs","first_line":14,"last_line":14},
 {"id":"fx_core::config::{impl#1}::from_str","name":"from_str","callable":true,"file":"core/src/config.rs","first_line":16,"last_line":18},

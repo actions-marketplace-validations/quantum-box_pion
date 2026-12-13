@@ -1,5 +1,5 @@
 //! Reads the reference records `pion-rustc` writes while a workspace
-//! compiles: one JSON file per crate and kind of build.
+//! compiles: one JSON file per Cargo compilation unit.
 //!
 //! The compiler has already resolved every name and method call when it
 //! writes them, including calls into code a macro generated, so nothing is
@@ -19,6 +19,18 @@ pub struct CrateRecords {
     pub mentions: Vec<Mention>,
     /// `(changed, affected)` pairs of definition ids.
     pub affects: Vec<(String, String)>,
+}
+
+impl CrateRecords {
+    /// Every definition in a compilation unit starts with the same rustc
+    /// crate name. This can differ from the Cargo package, e.g. tests/test.rs.
+    pub(crate) fn crate_name(&self) -> Option<&str> {
+        self.definitions
+            .first()?
+            .id
+            .split_once("::")
+            .map(|(name, _)| name)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

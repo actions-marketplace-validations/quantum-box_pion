@@ -17,6 +17,7 @@ use pion::git::ChangedLine;
 use pion::lockfile::{LockChange, LockedPackage};
 use pion::scenario::{self, Scenario};
 use pion::scip::Index;
+use pion::symbols::SelectionLevel;
 use pion::{
     ChangeSet, FallbackCause, Narrowing, Planner, Reason, ReferenceGraph, RepoPath, ScenarioReason,
     Selection, TestPlan, WorkspaceGraph,
@@ -63,7 +64,10 @@ impl Fixture {
     fn load() -> Self {
         let root = root();
         let graph = WorkspaceGraph::load(&root.join("Cargo.toml"), &root).expect("workspace loads");
-        let symbols = ReferenceGraph::build(index(), &graph);
+        let symbols =
+            ReferenceGraph::build_with_source(index(), &graph, SelectionLevel::All, |path| {
+                std::fs::read_to_string(root.join(path.as_path())).ok()
+            });
         let (scenarios, scenario_roots) = scenario::discover(
             &[root.join("api/tests/scenarios")],
             &root,
@@ -82,22 +86,15 @@ impl Fixture {
 
     /// Plans for a change to the lines of `file` that contain `needle`.
     fn plan_edit(&self, file: &str, needle: &str) -> TestPlan {
-        let line = line_of(file, needle);
-        self.plan_lines(
-            file,
-            vec![ChangedLine {
-                line,
-                gap_to: None,
-                text: Some(needle.to_owned()),
-                addition_only: false,
-            }],
-        )
+        self.plan_lines(file, vec![edit(file, needle)])
     }
 
     fn plan_lines(&self, file: &str, lines: Vec<ChangedLine>) -> TestPlan {
-        let path = path(file);
-        let changes = ChangeSet::classify([path.clone()], &self.graph);
-        let lines = BTreeMap::from([(path, lines)]);
+        self.plan_changes(BTreeMap::from([(path(file), lines)]))
+    }
+
+    fn plan_changes(&self, lines: BTreeMap<RepoPath, Vec<ChangedLine>>) -> TestPlan {
+        let changes = ChangeSet::classify(lines.keys().cloned(), &self.graph);
         Planner::new(&self.graph)
             .with_narrowing(Narrowing {
                 symbols: &self.symbols,
@@ -149,6 +146,19 @@ fn scenarios(plan: &TestPlan) -> Vec<&str> {
         .keys()
         .map(|path| path.as_path().file_name().expect("file name"))
         .collect()
+}
+
+#[test]
+fn a_macro_in_an_impl_reaches_users_of_the_indexed_receiver() {
+    let mut fixture = Fixture::load();
+    let file = "tools/src/lib.rs";
+    let plan = fixture.plan_edit(file, "self.0 == other.0");
+    assert_eq!(selected(&plan), ["fx-tools: compares_sizes"]);
+
+    // With no source, the index alone has no edge out of the macro.
+    fixture.symbols = ReferenceGraph::build(index(), &fixture.graph);
+    let plan = fixture.plan_edit(file, "self.0 == other.0");
+    assert_eq!(selected(&plan), ["fx-auth: *", "fx-tools: *"]);
 }
 
 #[test]
@@ -214,6 +224,120 @@ fn a_handler_selects_only_the_scenarios_that_request_it() {
     assert_eq!(scenarios(&plan), ["sign_up.yaml"]);
     let reasons = &plan.scenarios[&path("api/tests/scenarios/sign_up.yaml")];
     assert!(matches!(reasons[..], [ScenarioReason::Reaches { .. }]));
+}
+
+#[test]
+fn an_attributed_production_edit_with_no_runnable_references_falls_back() {
+    let fixture = Fixture::load();
+    let plan = fixture.plan_edit("core/src/lib.rs", "pub fn core()");
+
+    assert_eq!(selected(&plan), ["fx-api: *", "fx-auth: *", "fx-core: *"]);
+    let core = fixture.graph.package("fx-core").unwrap();
+    assert_eq!(
+        plan.crates[&core].reasons,
+        [Reason::FellBack {
+            cause: FallbackCause::NoRunnableReferences,
+        }]
+    );
+    assert_eq!(scenarios(&plan), ["sign_in.yaml", "sign_up.yaml"]);
+}
+
+#[test]
+fn a_traced_edit_in_the_same_file_does_not_hide_an_untraced_one() {
+    let fixture = Fixture::load();
+    let file = "core/src/lib.rs";
+    let plan = fixture.plan_lines(
+        file,
+        ["pub const LIMIT:", "pub fn core()"]
+            .into_iter()
+            .map(|needle| edit(file, needle))
+            .collect(),
+    );
+    assert_eq!(selected(&plan), ["fx-api: *", "fx-auth: *", "fx-core: *"]);
+    let core = fixture.graph.package("fx-core").unwrap();
+    assert_eq!(plan.crates[&core].traced_tests.len(), 1);
+    assert_eq!(scenarios(&plan), ["sign_in.yaml", "sign_up.yaml"]);
+}
+
+fn edit(file: &str, needle: &str) -> ChangedLine {
+    ChangedLine {
+        line: line_of(file, needle),
+        gap_to: None,
+        text: Some(needle.into()),
+        addition_only: false,
+    }
+}
+
+#[test]
+fn unrelated_tests_and_scenarios_do_not_mask_an_untraced_edit() {
+    let fixture = Fixture::load();
+    let api = "api/src/lib.rs";
+    let token = "core/src/token.rs";
+    let plan = fixture.plan_changes(BTreeMap::from([
+        (path(api), vec![edit(api, "pub fn api()")]),
+        (path(token), vec![edit(token, "self.age > LIMIT")]),
+    ]));
+    assert_eq!(
+        selected(&plan),
+        [
+            "fx-api: *",
+            "fx-auth: tests::rejects_expired_token",
+            "fx-core: token::tests::token_roundtrip",
+        ]
+    );
+    assert_eq!(scenarios(&plan), ["sign_in.yaml", "sign_up.yaml"]);
+}
+
+#[test]
+fn two_edits_sharing_the_same_tests_stay_narrow() {
+    let fixture = Fixture::load();
+    let lib = "core/src/lib.rs";
+    let token = "core/src/token.rs";
+    let plan = fixture.plan_changes(BTreeMap::from([
+        (path(lib), vec![edit(lib, "pub const LIMIT:")]),
+        (path(token), vec![edit(token, "self.age > LIMIT")]),
+    ]));
+    assert_eq!(
+        selected(&plan),
+        [
+            "fx-auth: tests::rejects_expired_token",
+            "fx-core: token::tests::token_roundtrip",
+        ]
+    );
+    assert_eq!(scenarios(&plan), ["sign_in.yaml"]);
+}
+
+#[test]
+fn a_whole_crate_elsewhere_does_not_hide_an_untraced_edit() {
+    let fixture = Fixture::load();
+    let lib = "core/src/lib.rs";
+    let plan = fixture.plan_changes(BTreeMap::from([
+        (path(lib), vec![edit(lib, "pub fn core()")]),
+        (path("tools/src/new.rs"), vec![]),
+    ]));
+    assert_eq!(
+        selected(&plan),
+        ["fx-api: *", "fx-auth: *", "fx-core: *", "fx-tools: *"]
+    );
+}
+
+#[test]
+fn two_checks_can_cover_an_edit_each_without_widening_the_plan() {
+    let fixture = Fixture::load();
+    let api = "api/src/lib.rs";
+    let token = "core/src/token.rs";
+    let plan = fixture.plan_changes(BTreeMap::from([
+        (path(api), vec![edit(api, "pub fn health_handler")]),
+        (path(token), vec![edit(token, "self.age > LIMIT")]),
+    ]));
+    assert_eq!(
+        selected(&plan),
+        [
+            "fx-auth: tests::rejects_expired_token",
+            "fx-core: token::tests::token_roundtrip",
+        ]
+    );
+    assert_eq!(scenarios(&plan), ["sign_in.yaml", "sign_up.yaml"]);
 }
 
 #[test]

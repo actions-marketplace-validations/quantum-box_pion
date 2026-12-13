@@ -224,6 +224,9 @@ type TraceState<'a> = (&'a SymbolId, bool);
 pub(crate) struct ReferenceReach<'a> {
     first: BTreeMap<&'a SymbolId, (bool, &'a SymbolId)>,
     previous: BTreeMap<TraceState<'a>, Option<TraceState<'a>>>,
+    /// A shortest path explains a selection, but several changes may join
+    /// that path. Keep the other incoming edges for mixed-change coverage.
+    joins: BTreeMap<TraceState<'a>, Vec<TraceState<'a>>>,
 }
 
 impl<'a> ReferenceReach<'a> {
@@ -246,9 +249,47 @@ impl<'a> ReferenceReach<'a> {
         path.reverse();
         path
     }
+
+    /// Walk the recorded edges backwards once. A test or handler can cover
+    /// several edited definitions even when just one appears in its path.
+    pub(crate) fn origins_leading_to(
+        &self,
+        is_check: impl Fn(&SymbolId) -> bool,
+    ) -> BTreeSet<&'a SymbolId> {
+        // With one edit, or several disjoint walks, each check has only
+        // one possible origin. Reuse it instead of visiting its path again.
+        if self.joins.is_empty() {
+            return self
+                .origins()
+                .filter_map(|(symbol, origin)| is_check(symbol).then_some(origin))
+                .collect();
+        }
+        let mut pending: Vec<_> = self
+            .previous
+            .keys()
+            .copied()
+            .filter(|(symbol, _)| is_check(symbol))
+            .collect();
+        let mut seen = BTreeSet::new();
+        while let Some(state) = pending.pop() {
+            if seen.insert(state) {
+                pending.extend(self.previous[&state]);
+                if let Some(others) = self.joins.get(&state) {
+                    pending.extend(others);
+                }
+            }
+        }
+        seen.into_iter()
+            .filter_map(|state| self.previous[&state].is_none().then_some(state.0))
+            .collect()
+    }
 }
 
 impl ReferenceGraph {
+    pub(crate) fn selection_level(&self) -> SelectionLevel {
+        self.level
+    }
+
     /// Builds the graph from an index of the workspace `graph` describes.
     /// Files no workspace crate owns are left out.
     pub fn build(index: &Index, graph: &WorkspaceGraph) -> Self {
@@ -265,6 +306,7 @@ impl ReferenceGraph {
             level,
             ..Self::default()
         };
+        let mut receiver_inputs = BTreeMap::new();
         for document in &index.documents {
             let Some(path) = graph.repo_path(&document.relative_path) else {
                 continue;
@@ -272,11 +314,36 @@ impl ReferenceGraph {
             let Some(package) = graph.owner_of(&path).cloned() else {
                 continue;
             };
-            let syntax = read(&path)
+            // Limit source reads to files that can supply a receiver.
+            let needs_source = document.occurrences.iter().any(|o| {
+                o.enclosing.is_some()
+                    && (if o.is_definition {
+                        o.symbol.ends_with("]fmt().")
+                    } else {
+                        o.symbol.ends_with('!')
+                    })
+            });
+            let syntax = (needs_source || level != SelectionLevel::All)
+                .then(|| read(&path))
+                .flatten()
                 .map(|source| ReferenceSyntax::parse(&source))
                 .unwrap_or_default();
+            collect_receiver_inputs(&document.occurrences, &syntax, &mut receiver_inputs);
             let file = built.add_document(&document.occurrences, &package, &syntax);
             built.files.insert(path, file);
+        }
+        // Require a workspace definition. A foreign type such as String
+        // would otherwise connect unrelated implementations across crates.
+        for definition in built.files.values().flat_map(|file| &file.definitions) {
+            if let Some(inputs) = receiver_inputs.remove(&definition.symbol) {
+                for input in inputs {
+                    built
+                        .dependents
+                        .entry(input)
+                        .or_default()
+                        .insert(definition.symbol.clone());
+                }
+            }
         }
         built.link_trait_methods();
         built
@@ -297,10 +364,47 @@ impl ReferenceGraph {
             line: line.saturating_sub(1),
             column: 0,
         };
+        // Rustc paths include the crate name, not the Cargo package. Two
+        // packages with tests/test.rs can both define test::smoke and its
+        // body test::smoke#1. Separate their local edges as well as the
+        // test descriptors, regardless of the order of the record files.
+        let mut owners = BTreeMap::new();
+        let mut shared = BTreeSet::new();
+        for record in &records.crates {
+            if let Some(name) = record.crate_name()
+                && let Some(previous) = owners.insert(name, &record.package)
+                && previous != &record.package
+            {
+                shared.insert(name);
+            }
+        }
         for record in &records.crates {
             let package = graph.package(&record.package);
+            let local = record
+                .crate_name()
+                .filter(|name| shared.contains(name))
+                .map(|_| {
+                    record
+                        .definitions
+                        .iter()
+                        .map(|d| d.id.as_str())
+                        .collect::<BTreeSet<_>>()
+                });
+            let symbol_for = |id: &str| {
+                if local.as_ref().is_some_and(|ids| ids.contains(id)) {
+                    SymbolId(format!("{}@{id}", record.package))
+                } else {
+                    SymbolId(id.to_owned())
+                }
+            };
             for definition in &record.definitions {
-                let symbol = SymbolId(definition.id.clone());
+                let symbol = symbol_for(&definition.id);
+                if local.is_some() {
+                    // External records refer to the original path without a
+                    // package. Preserve those consumers without joining the
+                    // local callers of the two same-named crates.
+                    built.affects(&symbol, &SymbolId(definition.id.clone()));
+                }
                 if definition.callable {
                     built
                         .callables
@@ -363,12 +467,12 @@ impl ReferenceGraph {
                     .references
                     .push(Reference {
                         range: Range { start, end: start },
-                        symbol: SymbolId(mention.to.clone()),
+                        symbol: symbol_for(&mention.to),
                         callable: mention.callable,
                     });
             }
             for (changed, affected) in &record.affects {
-                built.affects(&SymbolId(changed.clone()), &SymbolId(affected.clone()));
+                built.affects(&symbol_for(changed), &symbol_for(affected));
             }
         }
         for file in built.files.values_mut() {
@@ -644,6 +748,12 @@ impl ReferenceGraph {
             .collect();
         while let Some((state @ (symbol, registered), origin, previous)) = queue.pop_front() {
             let Entry::Vacant(entry) = reached.previous.entry(state) else {
+                if changed.len() > 1
+                    && self.level == SelectionLevel::All
+                    && let Some(previous) = previous
+                {
+                    reached.joins.entry(state).or_default().push(previous);
+                }
                 continue;
             };
             entry.insert(previous);
@@ -677,6 +787,76 @@ impl ReferenceGraph {
     }
 }
 
+/// Resolve syntax positions against SCIP identities. Use a receiver type
+/// as an indirect link when a method or its call is absent from the index.
+fn collect_receiver_inputs(
+    occurrences: &[Occurrence],
+    syntax: &ReferenceSyntax,
+    inputs: &mut BTreeMap<SymbolId, BTreeSet<SymbolId>>,
+) {
+    if syntax.macro_impls.is_empty() && syntax.format_impls.is_empty() {
+        return;
+    }
+    let mut ordered: Vec<_> = occurrences.iter().collect();
+    ordered.sort_by_key(|o| o.range.start);
+    let starting_at = |pos| &ordered[ordered.partition_point(|o| o.range.start < pos)..];
+    let at = |pos| {
+        starting_at(pos)
+            .iter()
+            .take_while(move |o| o.range.start == pos)
+    };
+    let receiver_at =
+        |pos| at(pos).find_map(|o| SymbolId::parse(&o.symbol).filter(SymbolId::is_type));
+    for link in &syntax.format_impls {
+        // format!("{:?}", value) can lack a reference to Debug::fmt.
+        // Inherent methods and user-defined traits named Debug or Display
+        // must not connect a change to every user of the type.
+        if at(link.trait_name).any(|o| {
+            o.symbol.starts_with("rust-analyzer cargo core ")
+                && (o.symbol.ends_with(" fmt/Debug#") || o.symbol.ends_with(" fmt/Display#"))
+        }) && let Some(receiver) = receiver_at(link.receiver)
+            && let Some(method) =
+                at(link.method).find(|o| o.is_definition && o.symbol.ends_with("]fmt()."))
+        {
+            inputs
+                .entry(receiver)
+                .or_default()
+                .insert(SymbolId(method.symbol.clone()));
+        }
+    }
+    for link in &syntax.macro_impls {
+        let Some(receiver) = receiver_at(link.receiver) else {
+            continue;
+        };
+        let invocation = starting_at(link.invocation.start);
+        let Some(called) = invocation
+            .iter()
+            .take_while(|o| o.range.start == link.invocation.start)
+            .find(|o| !o.is_definition && o.symbol.ends_with('!'))
+        else {
+            continue;
+        };
+        if let Some(definition) = link.definition
+            && !at(definition).any(|o| o.is_definition && o.symbol == called.symbol)
+        {
+            continue;
+        }
+        let affected_by = inputs.entry(receiver).or_default();
+        affected_by.insert(SymbolId(called.symbol.clone()));
+        for occurrence in invocation
+            .iter()
+            .take_while(|o| o.range.start < link.invocation.end)
+        {
+            if !occurrence.is_definition
+                && let Some(callback) =
+                    SymbolId::parse(&occurrence.symbol).filter(SymbolId::is_callable)
+            {
+                affected_by.insert(callback);
+            }
+        }
+    }
+}
+
 /// Pops the definitions that end at or before `position`.
 fn close_ended(stack: &mut Vec<&Definition>, position: Position) {
     while stack
@@ -693,6 +873,116 @@ mod tests {
 
     fn symbol(descriptors: &str) -> SymbolId {
         SymbolId(format!("rust-analyzer cargo fx 0.0.0 {descriptors}"))
+    }
+
+    #[test]
+    fn coverage_follows_joined_cycles_but_stops_at_disconnected_edits() {
+        let a = symbol("a().");
+        let b = symbol("b().");
+        let c = symbol("c().");
+        let test = symbol("test().");
+        let mut graph = ReferenceGraph::default();
+        graph.affects(&a, &b);
+        graph.affects(&b, &a);
+        graph.affects(&b, &test);
+        // This branch is reachable from a, but c has no path to the test.
+        graph.affects(&a, &c);
+        let edits = BTreeSet::from([a.clone(), b.clone(), c]);
+        let reached = graph.trace_affected_by(&edits);
+        assert_eq!(
+            reached.origins_leading_to(|s| s == &test),
+            BTreeSet::from([&a, &b])
+        );
+    }
+
+    #[test]
+    fn alternative_macro_arms_cannot_substitute_for_a_missing_reference() {
+        let syntax = ReferenceSyntax::parse(
+            "struct A; struct B;
+             macro_rules! generate {
+                 (first, $f:ident) => { impl Convert for A { } };
+                 (second, $f:ident) => { impl Convert for B { } };
+             }
+             generate!(first, convert);",
+        );
+        // The token walker does not know which rule matched. A test for B
+        // cannot be evidence that the callback used by A has coverage.
+        assert!(syntax.macro_impls.is_empty());
+    }
+
+    #[test]
+    fn receiver_links_require_resolved_macro_and_trait_identities() {
+        let source = concat!(
+            "use super::{Packet as Wire, Other};\n",
+            "macro_rules! generate {\n",
+            "    (impl Ignore for Other {}) => { impl Convert for Wire {} };\n",
+            "    ($($f:ident)*) => { $(impl Convert<$f> for Wire { })* };\n",
+            "}\n",
+            "/* α */ generate!(convert);\n",
+            "impl Decode for &Other { methods!(); }\n",
+            "generate!(unrelated);\n",
+            "impl std::fmt::Debug for Wire { fn fmt(&self) {} }\n",
+            "impl custom::Debug for Other { fn fmt(&self) {} }\n",
+            "impl Other { fn fmt(&self) {} }\n",
+        );
+        let syntax = ReferenceSyntax::parse(source);
+        let at = |line: usize, text: &str, name: &str, is_definition| {
+            let column = source.lines().nth(line).unwrap().find(text).unwrap() as u32;
+            let start = Position {
+                line: line as u32,
+                column,
+            };
+            Occurrence {
+                symbol: symbol(name).0,
+                is_definition,
+                range: Range {
+                    start,
+                    end: Position {
+                        column: column + text.len() as u32,
+                        ..start
+                    },
+                },
+                enclosing: None,
+            }
+        };
+        let occurrences = [
+            at(0, "Packet", "Packet#", false),
+            at(0, "Other", "Other#", false),
+            at(1, "generate", "generate!", true),
+            at(5, "generate", "generate!", false),
+            at(5, "convert", "convert().", false),
+            at(6, "Other", "Other#", false),
+            at(6, "methods", "methods!", false),
+            at(7, "generate", "foreign/generate!", false),
+            at(7, "unrelated", "unrelated().", false),
+            at(8, "Wire", "Packet#", false),
+            Occurrence {
+                symbol: "rust-analyzer cargo core . fmt/Debug#".to_owned(),
+                ..at(8, "Debug", "fmt/Debug#", false)
+            },
+            at(8, "fmt(", "impl#[Packet][Debug]fmt().", true),
+            at(9, "Other", "Other#", false),
+            at(9, "Debug", "fmt/Debug#", false),
+            at(9, "fmt(", "impl#[Other][Debug]fmt().", true),
+            at(10, "Other", "Other#", false),
+            at(10, "fmt(", "impl#[Other]fmt().", true),
+        ];
+        let mut inputs = BTreeMap::new();
+        collect_receiver_inputs(&occurrences, &syntax, &mut inputs);
+        assert_eq!(
+            inputs,
+            BTreeMap::from([
+                (
+                    symbol("Packet#"),
+                    BTreeSet::from([
+                        symbol("generate!"),
+                        symbol("convert()."),
+                        symbol("impl#[Packet][Debug]fmt()."),
+                    ])
+                ),
+                (symbol("Other#"), BTreeSet::from([symbol("methods!")])),
+            ])
+        );
     }
 
     #[test]

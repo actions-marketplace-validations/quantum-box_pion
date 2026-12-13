@@ -1,0 +1,110 @@
+{
+  "ripgrep": {
+    "url": "https://github.com/BurntSushi/ripgrep",
+    "anchor": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+    "history_count": 16,
+    "history_runs_full_suite": true,
+    "isolate_test_tmp": true,
+    "locked": true,
+    "root_paths": {"crates/core/": "ripgrep", "tests/": "ripgrep"},
+    "timings": ["3e85c6c", "4961cab"],
+    "compiler_variant_cases": ["b466c0b", "3860ead"],
+    "regressions": {
+      "3e85c6c": {"paths": ["crates/printer/src/standard.rs"]},
+      "9c49a25": {"paths": ["crates/printer/src/util.rs"], "features": ["ripgrep/pcre2"]},
+      "3860ead": {"paths": ["crates/printer/src/json.rs"]},
+      "b466c0b": {"paths": ["crates/ignore/src/gitignore.rs"], "keep_inline_tests": true},
+      "8bc7a7a": {"paths": ["crates/ignore/src/gitignore.rs"], "keep_inline_tests": true},
+      "76b7708": {"paths": ["crates/cli/src/decompress.rs", "crates/core/search.rs"]}
+    }
+  },
+  "regex": {
+    "url": "https://github.com/rust-lang/regex",
+    "anchor": "fde4946d4a3cb367338a21493ec91ec7106a12b4",
+    "history_count": 12,
+    "history_runs_full_suite": false,
+    "locked": false,
+    "lock_seed": "regex.Cargo.lock",
+    "root_paths": {"src/": "regex", "tests/": "regex", "testdata/": "regex"},
+    "timings": ["8a2716b"],
+    "compare_base_index": true,
+    "regressions": {
+      "5c7bf41": {"paths": ["regex-syntax/src/ast/parse.rs"], "keep_inline_tests": true},
+      "1af206e": {"paths": ["regex-syntax/src/ast/mod.rs"], "keep_inline_tests": true}
+    }
+  },
+  "clap": {
+    "url": "https://github.com/clap-rs/clap",
+    "anchor": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+    "history_count": 12,
+    "history_runs_full_suite": false,
+    "locked": true,
+    "root_paths": {"src/": "clap", "tests/": "clap", "examples/": "clap"},
+    "timings": ["3443000"],
+    "compare_base_index": true,
+    "regressions": {
+      "3443000": {"paths": ["clap_complete/src/aot/shells/zsh.rs"]},
+      "6689200": {"paths": ["clap_mangen/src/render.rs"]},
+      "a9660f4": {"paths": ["clap_builder/src/builder/command.rs", "clap_builder/src/output/usage.rs", "clap_mangen/src/render.rs"]}
+    }
+  },
+  "crossbeam": {
+    "url": "https://github.com/crossbeam-rs/crossbeam",
+    "anchor": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
+    "history_count": 8,
+    "history_runs_full_suite": false,
+    "locked": false,
+    "lock_seed": "crossbeam.Cargo.lock",
+    "root_paths": {"src/": "crossbeam", "tests/": "crossbeam"},
+    "exclude": ["benchmarks"],
+    "workspace_filters": true,
+    "timings": [],
+    "target_order": {
+      "revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+      "package": "crossbeam-utils",
+      "target": "atomic_cell",
+      "features": ["crossbeam-utils/atomic"],
+      "paths": ["crossbeam-utils/src/atomic/atomic_cell.rs"],
+      "inverse_patch": "crossbeam-atomic-add.patch",
+      "expected_failures": [
+        "arithmetic_i8", "arithmetic_i16", "arithmetic_i32", "arithmetic_i64", "arithmetic_i128",
+        "arithmetic_u8", "arithmetic_u16", "arithmetic_u32", "arithmetic_u64", "arithmetic_u128"
+      ]
+    },
+    "regressions": {
+      "cc440fb": {
+        "paths": ["crossbeam-utils/src/sync/sharded_lock.rs"],
+        "inverse_patch": "crossbeam-guard-debug.patch",
+        "verify_by_inventory": true,
+        "expected_failures": [["crossbeam-utils::sharded_lock", "guard_debug"]]
+      }
+    }
+  },
+  "serde-json": {
+    "url": "https://github.com/serde-rs/json",
+    "anchor": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
+    "history_count": 8,
+    "history_runs_full_suite": false,
+    "locked": false,
+    "lock_seed": "serde-json.Cargo.lock",
+    "root_paths": {"src/": "serde_json", "tests/": "serde_json"},
+    "workspace_filters": true,
+    "timings": [],
+    "mixed_change": {
+      "paths": ["src/map.rs"],
+      "inverse_patch": "serde-json-map-is-empty.patch",
+      "expected_failures": [["serde_json::map", "test_append"]]
+    },
+    "regressions": {
+      "738afeb": {
+        "paths": ["src/number.rs"],
+        "features": ["serde_json/arbitrary_precision"],
+        "expected_failures": [["serde_json::test", "test_number_from_value_precision"]]
+      },
+      "80a5406": {
+        "paths": ["src/number.rs"],
+        "expected_failures": [["serde_json::test", "test_partialeq_f32_out_of_range"]]
+      }
+    }
+  }
+}

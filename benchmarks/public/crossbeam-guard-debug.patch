@@ -1,0 +1,16 @@
+--- a/crossbeam-utils/src/sync/sharded_lock.rs
++++ b/crossbeam-utils/src/sync/sharded_lock.rs
+@@ -507,3 +507,5 @@
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+-        (**self).fmt(f)
++        f.debug_struct("ShardedLockReadGuard")
++            .field("lock", &self.lock)
++            .finish()
+     }
+@@ -541,3 +543,5 @@
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+-        (**self).fmt(f)
++        f.debug_struct("ShardedLockWriteGuard")
++            .field("lock", &self.lock)
++            .finish()
+     }

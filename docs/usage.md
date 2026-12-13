@@ -144,28 +144,50 @@ RUSTC_WORKSPACE_WRAPPER=/path/to/pion-rustc PION_REFS_DIR="$PWD/target/pion/refs
 cargo pion plan --base origin/main --refs target/pion/refs
 ```
 
-cargo recompiles only what changed, so the records are brought up to date by
-the compile that happens anyway. On the 172-crate workspace a full check took
-130 s without the wrapper and 120 s with it; the recording itself added up to
-15 s across all crates. Compare 26 minutes and 19 GB for the index.
+The [source build](#from-source) writes one JSON file per Cargo compilation
+unit. The filename includes Cargo's metadata hash so a test and a benchmark
+with the same name can coexist. A `#[bench]` function does not count as a
+runnable test. Older record filenames remain readable.
+
+If multiple Cargo packages use the same crate name, Pion qualifies the local
+symbols in their paths with the owning package, for example
+`fx-auth@test::compares_sizes`. This keeps two `tests/test.rs` targets with
+identically named functions separate. References from other crates can still
+use an unqualified name, so an ambiguous external reference can widen a plan.
+
+On first use, after upgrading the wrapper, or when changing features, targets
+or toolchains, start with an empty `PION_REFS_DIR` and a fresh Cargo
+`--target-dir`. Keep these directories together for subsequent incremental
+builds. Cargo skips units already in its build cache, and Pion reads every
+record in the reference directory. Mixing configurations or reusing a build
+cache without its records can give incomplete or stale results.
+
+On the 172-crate workspace a full check took 130 s without the wrapper and
+120 s with it. The recording itself added up to 15 s across all crates.
+The index took 26 minutes and 19 GB.
 
 The compiler also knows what an index cannot show:
 
 - Code a macro generated. A derived impl is a definition like any other, so a
   call that goes through it is followed, and a change to the `#[derive(...)]`
-  line belongs to it.
+  line belongs to it. A generated item also depends on the macro definitions
+  in its expansion chain.
+- Overloaded binary operators, including comparisons inside `assert_eq!` and
+  `assert_ne!`. An integration target named `test` keeps its references even
+  though the compiler supplies a crate with the same name.
 - The impl a trait call runs, whenever the type is known. Only calls through a
   generic parameter or `dyn Trait` fall back to the trait method.
 - The impl a standard-library function runs through its bounds. The body of
   `str::parse` is not recorded, but its `F: FromStr` bound, with the type the
   call picks, names `<Limit as FromStr>::from_str`.
 
-The costs: the wrapper uses the compiler's internal API, so it is tied to one
-nightly toolchain and needs fixing when that is bumped; and the records are
-large (851 MB of JSON for that workspace). If recording a crate fails, the
-wrapper runs the untouched rustc instead, so the build is unaffected, and
-leaves a marker; pion then runs all tests of that crate whenever a change
-touches it or something it depends on.
+The wrapper uses the compiler's internal API and requires a matching
+nightly. The records took 851 MB of JSON in that workspace. If the recording
+process crashes, the wrapper retries with plain rustc. If the crate compiles
+but recording fails, the wrapper tries to leave a `.failed` file. Pion runs
+all tests of the marked package when a change touches it or its dependencies.
+Only a successful recording of the same unit clears that marker. If the
+directory itself is unwritable, discard the incomplete records and rebuild.
 
 ## What would run if this line changed
 
@@ -368,10 +390,20 @@ a changed definition is affected, and so on, until it reaches test functions.
 | --- | --- |
 | A call through `dyn Trait` or a generic | A change to an impl affects everything that refers to the trait method |
 | A struct field or enum variant changes | Everything that refers to the type is affected |
+| An item macro generates methods inside an `impl` | Pion follows references to the receiver type when SCIP resolves it to a workspace definition |
+| A local `macro_rules!` invocation writes a trait implementation | When all arms name the same literal receiver, the macro and indexed callbacks in its arguments can affect users of that type |
+| A `Debug::fmt` or `Display::fmt` implementation changes | If SCIP identifies the core formatting trait, Pion includes users of the receiver type to cover implicit formatting calls |
 | A changed line is outside every definition (an import, an attribute, an `impl` header, a macro call) | The crate runs all its tests, and so do its dependents |
 | The file is not in the index (new, deleted, not compiled) | Same |
 | An item is defined inside a function body (a mock in a test) | It belongs to that function: it cannot be named from outside |
 | A blank line or comment is added between items | Ignored |
+
+Build [from source](#from-source) for the receiver links and per-definition
+fallback described here. These links use source from the indexed revision. They can include tests
+that mention the type without using the implementation. A substituted type,
+an unresolved import or a call through code missing from the index can
+still hide a dependency. A path through a type in `test_paths` records
+this inference. Use a full run to [audit the selection](#checking-the-selection).
 
 ### API scenarios (`--scenarios`)
 
@@ -426,7 +458,11 @@ cargo pion audit --plan plan.json --junit full-results.xml
 ## Checking the selection
 
 Static analysis can miss dependencies introduced by macros, reflection, or
-global state. Configure nextest to write a JUnit report for your full-suite
+global state. At the default reference level Pion checks each production
+definition independently. When one reaches no test or scenario, Pion runs its
+crate and Cargo dependents in full, even if another edit selected tests.
+The plan reports `no_runnable_references` and retains any traced paths. Configure
+nextest to write a JUnit report for your full-suite
 CI run. For the example below, add this to `.config/nextest.toml`.
 
 ```toml
@@ -454,7 +490,7 @@ cargo pion audit --plan plan.json --libtest failed.log
 
 ## Benchmark
 
-This comparison simulates changes to 300 randomly sampled lines in a
+This earlier comparison simulated changes to 300 randomly sampled lines in a
 workspace with 172 crates and about 16,000 tests.
 
 | | rust-analyzer index | compiler records |
@@ -468,6 +504,6 @@ workspace with 172 crates and about 16,000 tests.
 | API scenarios selected, median of 178 | 46 | 35 |
 | Crates the crate-level plan would run in full, median | 6 | 6 |
 
-The compiler records select somewhat more tests and leave fewer changes with
-no test at all: they follow calls the index cannot see. Neither has been
-checked against real failures yet.
+The compiler records selected more tests in this line sample. The counts
+predate the per-definition fallback. See the [public workspace benchmarks](benchmarks.md)
+for replays of known regressions, including mixed edits in serde_json.

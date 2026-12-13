@@ -1,0 +1,991 @@
+{
+  "workspace": "https://github.com/clap-rs/clap",
+  "anchor": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+  "date": "2026-12-03",
+  "pion": "48297ba67d3d1c2033a8749ff4b569cfd0dd158c",
+  "path_rules": {
+    "prefixes": {
+      "clap_bench/": "clap_bench",
+      "clap_builder/": "clap_builder",
+      "clap_lex/": "clap_lex",
+      "clap_derive/": "clap_derive",
+      "clap_complete/": "clap_complete",
+      "clap_complete_nushell/": "clap_complete_nushell",
+      "clap_mangen/": "clap_mangen",
+      "src/": "clap",
+      "tests/": "clap",
+      "examples/": "clap"
+    },
+    "downstream": {
+      "clap_bench": [
+        "clap_bench"
+      ],
+      "clap": [
+        "clap",
+        "clap_bench",
+        "clap_complete",
+        "clap_complete_nushell",
+        "clap_mangen"
+      ],
+      "clap_builder": [
+        "clap",
+        "clap_bench",
+        "clap_builder",
+        "clap_complete",
+        "clap_complete_nushell",
+        "clap_mangen"
+      ],
+      "clap_lex": [
+        "clap",
+        "clap_bench",
+        "clap_builder",
+        "clap_complete",
+        "clap_complete_nushell",
+        "clap_lex",
+        "clap_mangen"
+      ],
+      "clap_derive": [
+        "clap_derive"
+      ],
+      "clap_complete": [
+        "clap_complete",
+        "clap_complete_nushell"
+      ],
+      "clap_complete_nushell": [
+        "clap_complete_nushell"
+      ],
+      "clap_mangen": [
+        "clap_mangen"
+      ]
+    }
+  },
+  "history": [
+    {
+      "head": "61d7b6f190f4dbb05dbda1c4dd8b2c9487795148",
+      "base": "54605ceeee4d932f169546a708444062f2b7cf4b",
+      "title": "Merge pull request #6574 from epage/lints",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "clap_builder/src/builder/command.rs",
+        "clap_builder/src/parser/parser.rs",
+        "tests/derive/app_name.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 56.491736,
+        "path": 0.1393,
+        "cargo_graph_plan": 2.636047,
+        "scip_plan": 0.64258
+      },
+      "methods": {
+        "full": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1254,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1380,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1380,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1132,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "ccc89b83875474399e9d9d70841163f6319d1a41",
+      "base": "4be56132cf7a5ef6e237409a13225a5829cb24e4",
+      "title": "chore(deps): Update Rust Stable to v1.99 (#6545)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        ".github/workflows/ci.yml",
+        "Makefile",
+        "src/_derive/_tutorial.rs",
+        "src/_tutorial.rs",
+        "tests/derive_ui.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 33.57608,
+        "path": 0.027488,
+        "cargo_graph_plan": 0.757281,
+        "scip_plan": 0.509758
+      },
+      "methods": {
+        "full": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1297,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1297,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "6cde7384bc47913bdbf456cd2f0e3ebb94cb3557",
+      "base": "8ab46fe22b4aa5c3bd09cc0e6c3fe9a75fc178a8",
+      "title": "Merge pull request #6535 from epage/action",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        ".github/workflows/ci.yml",
+        "clap_builder/src/lib.rs",
+        "clap_complete/src/lib.rs",
+        "clap_complete_nushell/src/lib.rs",
+        "clap_derive/src/lib.rs",
+        "clap_mangen/src/lib.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 50.364106,
+        "path": 0.035326,
+        "cargo_graph_plan": 0.785655,
+        "scip_plan": 0.533941
+      },
+      "methods": {
+        "full": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1380,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1380,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "8542fea5f9bd1de89fcac7eeb5724b565743c6fb",
+      "base": "7f26a2553eaaa40eccb896fc39002292fd0ab981",
+      "title": "chore: Rename master to main",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+        ".github/ISSUE_TEMPLATE/feature_request.yml",
+        ".github/settings.yml",
+        ".github/workflows/audit.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/pre-commit.yml",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "README.md",
+        "clap_builder/src/lib.rs",
+        "clap_complete/src/lib.rs",
+        "clap_complete_nushell/src/lib.rs",
+        "clap_derive/src/lib.rs",
+        "clap_mangen/src/lib.rs",
+        "release.toml",
+        "src/_faq.rs",
+        "src/lib.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 83.638563,
+        "path": 0.023481,
+        "cargo_graph_plan": 0.546467,
+        "scip_plan": 0.523754
+      },
+      "methods": {
+        "full": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1380,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1380,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "34430008f695f43d37364ce47cce5156febb1c52",
+      "base": "e6adcc21a6b4ea285bd646e977884c8d653841b7",
+      "title": "Merge pull request #6526 from bonnefoa/fix-completion-escape",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "clap_complete/src/aot/shells/zsh.rs",
+        "clap_complete/tests/snapshots/sub_subcommands.bash",
+        "clap_complete/tests/snapshots/sub_subcommands.elvish",
+        "clap_complete/tests/snapshots/sub_subcommands.fish",
+        "clap_complete/tests/snapshots/sub_subcommands.ps1",
+        "clap_complete/tests/snapshots/sub_subcommands.zsh",
+        "clap_complete/tests/testsuite/common.rs",
+        "clap_complete/tests/testsuite/main.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 44.9515,
+        "path": 0.027211,
+        "cargo_graph_plan": 0.680432,
+        "scip_plan": 0.521326
+      },
+      "methods": {
+        "full": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 87,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "13f2db5072d600c11d8d6298e4e9ba53ffc6c1ab",
+      "base": "3304fead40c107f92f63daccf25af7b4f34ba709",
+      "title": "chore: Release",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "CHANGELOG.md",
+        "CITATION.cff",
+        "Cargo.lock",
+        "Cargo.toml",
+        "clap_builder/Cargo.toml",
+        "clap_complete/CHANGELOG.md",
+        "clap_complete/Cargo.toml",
+        "clap_complete/README.md",
+        "clap_derive/Cargo.toml",
+        "clap_lex/CHANGELOG.md",
+        "clap_lex/Cargo.toml",
+        "clap_lex/README.md",
+        "src/lib.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 54.042134,
+        "path": 0.032278,
+        "cargo_graph_plan": 0.57307,
+        "scip_plan": 0.605952
+      },
+      "methods": {
+        "full": {
+          "selected": 1334,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1334,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1334,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1334,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1334,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "7b2ad34cfd8742757ebd9f5b3e9211cbb66f7c2f",
+      "base": "4380302f04d201aec21b67d2ca0f4d5cb5c01897",
+      "title": "Merge pull request #6521 from r-near/feat/derive-deferred-initialization",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "clap_derive/src/attr.rs",
+        "clap_derive/src/derives/args.rs",
+        "clap_derive/src/derives/subcommand.rs",
+        "clap_derive/src/item.rs",
+        "src/_derive/mod.rs",
+        "tests/derive/defer.rs",
+        "tests/derive/flatten.rs",
+        "tests/derive/help.rs",
+        "tests/derive_ui/defer_field.rs",
+        "tests/derive_ui/defer_field.stderr",
+        "tests/derive_ui/defer_flatten.rs",
+        "tests/derive_ui/defer_flatten.stderr",
+        "tests/derive_ui/defer_missing_value.rs",
+        "tests/derive_ui/defer_missing_value.stderr",
+        "tests/derive_ui/defer_struct.rs",
+        "tests/derive_ui/defer_struct.stderr",
+        "tests/derive_ui/defer_value.rs",
+        "tests/derive_ui/defer_value.stderr",
+        "tests/derive_ui/defer_variant.rs",
+        "tests/derive_ui/defer_variant.stderr"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 44.504894,
+        "path": 0.026634,
+        "cargo_graph_plan": 0.557939,
+        "scip_plan": 0.389335
+      },
+      "methods": {
+        "full": {
+          "selected": 1334,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1171,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1220,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1220,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1231,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "a812461690d1ec08a8c14e5df7661588a150800a",
+      "base": "48ed7869b91addcfb485decf2b445c74bef00535",
+      "title": "Merge pull request #6528 from epage/template",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/renovate.json5",
+        ".github/workflows/audit.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/committed.yml",
+        ".github/workflows/post-release.yml",
+        ".github/workflows/pre-commit.yml",
+        ".github/workflows/rust-next.yml",
+        ".github/workflows/spelling.yml",
+        ".github/workflows/template.yml",
+        ".pre-commit-config.yaml",
+        "AI_POLICY.md",
+        "Cargo.toml",
+        "LICENSE-APACHE",
+        "clap_builder/src/builder/arg.rs",
+        "clap_builder/src/builder/arg_group.rs",
+        "clap_builder/src/builder/command.rs",
+        "clap_builder/src/builder/os_str.rs",
+        "clap_builder/src/builder/possible_value.rs",
+        "clap_builder/src/builder/resettable.rs",
+        "clap_builder/src/builder/str.rs",
+        "clap_builder/src/builder/styled_str.rs",
+        "clap_builder/src/builder/value_hint.rs",
+        "clap_builder/src/builder/value_parser.rs",
+        "clap_builder/src/derive.rs",
+        "clap_builder/src/error/mod.rs",
+        "clap_builder/src/mkeymap.rs",
+        "clap_builder/src/output/fmt.rs",
+        "clap_builder/src/parser/arg_matcher.rs",
+        "clap_builder/src/parser/error.rs",
+        "clap_builder/src/parser/matches/arg_matches.rs",
+        "clap_builder/src/parser/matches/matched_arg.rs",
+        "clap_builder/src/util/graph.rs",
+        "clap_builder/src/util/id.rs",
+        "clap_complete/src/aot/shells/shell.rs",
+        "clap_complete/src/engine/candidate.rs",
+        "clap_complete/tests/testsuite/main.rs",
+        "clap_derive/src/attr.rs",
+        "clap_derive/src/item.rs",
+        "clap_derive/src/utils/spanned.rs",
+        "clap_lex/src/ext.rs",
+        "deny.toml",
+        "examples/find.rs",
+        "examples/tutorial_builder/04_01_enum.rs",
+        "examples/typed-derive/custom.rs",
+        "tests/builder/possible_values.rs",
+        "tests/derive/flags.rs",
+        "tests/derive/options.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 23.762839,
+        "path": 0.019779,
+        "cargo_graph_plan": 0.546724,
+        "scip_plan": 0.414274
+      },
+      "methods": {
+        "full": {
+          "selected": 1324,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1324,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1324,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1324,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1324,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "48ed7869b91addcfb485decf2b445c74bef00535",
+      "base": "af3044228bd76a87a3f46a3c7c3343563c059527",
+      "title": "Merge pull request #6519 from epage/debug",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "clap_complete/src/engine/complete.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 16.366601,
+        "path": 0.022557,
+        "cargo_graph_plan": 0.308784,
+        "scip_plan": 0.309631
+      },
+      "methods": {
+        "full": {
+          "selected": 1401,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 87,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "6982fb1c98c7247e38a6d4f04191b94e30497e7b",
+      "base": "39f514069e9227398fc3ebff6e1190fb2e206a26",
+      "title": "chore(deps): Update Rust Stable to v1.98 (#6498)",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        ".github/workflows/ci.yml",
+        "Makefile",
+        "tests/derive_ui.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 12.744507,
+        "path": 0.018916,
+        "cargo_graph_plan": 0.394412,
+        "scip_plan": 0.374215
+      },
+      "methods": {
+        "full": {
+          "selected": 1401,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 1401,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 1401,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 1287,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 1287,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "6689200988187587610dd66864c9df8e0823a560",
+      "base": "8e50ec891e30cd2af4f9a62a405a5b7ee31aac4f",
+      "title": "Merge pull request #6482 from codeAnqiang-ma/fix/mangen-hidden-positional-synopsis",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "clap_mangen/src/render.rs",
+        "clap_mangen/tests/snapshots/hidden_positional.bash.roff",
+        "clap_mangen/tests/testsuite/common.rs",
+        "clap_mangen/tests/testsuite/roff.rs"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 18.097886,
+        "path": 0.034622,
+        "cargo_graph_plan": 0.360974,
+        "scip_plan": 0.417728
+      },
+      "methods": {
+        "full": {
+          "selected": 1401,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    },
+    {
+      "head": "0b83f878fc82bc1e6d939067ea298e613216118e",
+      "base": "4a622b4340d5e1fffff60c0ecefdc6882f738159",
+      "title": "Merge pull request #6477 from antoniszymanski/master",
+      "reverted_paths": [],
+      "features": [],
+      "changed_paths": [
+        "clap_complete_nushell/src/lib.rs",
+        "clap_complete_nushell/tests/snapshots/home/static/test/nu/.config/nushell/completions/test.nu",
+        "clap_complete_nushell/tests/snapshots/value_hint.nu"
+      ],
+      "observed_by": "nextest-list",
+      "failures": null,
+      "seconds": {
+        "index": 40.745972,
+        "path": 0.038584,
+        "cargo_graph_plan": 0.92303,
+        "scip_plan": 1.089212
+      },
+      "methods": {
+        "full": {
+          "selected": 1400,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "owner_only": {
+          "selected": 9,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "path_rules": {
+          "selected": 9,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "cargo_graph": {
+          "selected": 9,
+          "missed_failures": [],
+          "seconds": null
+        },
+        "scip": {
+          "selected": 85,
+          "missed_failures": [],
+          "seconds": null
+        }
+      }
+    }
+  ],
+  "regressions": [
+    {
+      "head": "34430008f695f43d37364ce47cce5156febb1c52",
+      "base": "34430008f695f43d37364ce47cce5156febb1c52",
+      "title": "Merge pull request #6526 from bonnefoa/fix-completion-escape",
+      "reverted_paths": [
+        "clap_complete/src/aot/shells/zsh.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "clap_complete/src/aot/shells/zsh.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 1,
+      "seconds": {
+        "index": 40.349161,
+        "path": 0.045768,
+        "cargo_graph_plan": 0.581154,
+        "scip_plan": 0.801433
+      },
+      "methods": {
+        "full": {
+          "selected": 1411,
+          "missed_failures": [],
+          "seconds": 7.563966
+        },
+        "owner_only": {
+          "selected": 87,
+          "missed_failures": [],
+          "seconds": 5.973319
+        },
+        "path_rules": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": 2.884164
+        },
+        "cargo_graph": {
+          "selected": 96,
+          "missed_failures": [],
+          "seconds": 1.228652
+        },
+        "scip": {
+          "selected": 76,
+          "missed_failures": [],
+          "seconds": 0.940681
+        }
+      }
+    },
+    {
+      "head": "6689200988187587610dd66864c9df8e0823a560",
+      "base": "6689200988187587610dd66864c9df8e0823a560",
+      "title": "Merge pull request #6482 from codeAnqiang-ma/fix/mangen-hidden-positional-synopsis",
+      "reverted_paths": [
+        "clap_mangen/src/render.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "clap_mangen/src/render.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 1,
+      "seconds": {
+        "index": 36.874063,
+        "path": 0.036471,
+        "cargo_graph_plan": 0.765213,
+        "scip_plan": 0.610397
+      },
+      "methods": {
+        "full": {
+          "selected": 1401,
+          "missed_failures": [],
+          "seconds": 6.25816
+        },
+        "owner_only": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": 9.761703
+        },
+        "path_rules": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": 1.074945
+        },
+        "cargo_graph": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": 1.201852
+        },
+        "scip": {
+          "selected": 30,
+          "missed_failures": [],
+          "seconds": 1.091818
+        }
+      }
+    },
+    {
+      "head": "a9660f4cc5eee28343842a99d98b9e459a8cef98",
+      "base": "a9660f4cc5eee28343842a99d98b9e459a8cef98",
+      "title": "Merge pull request #6467 from sylvestre/mangen-override-usage",
+      "reverted_paths": [
+        "clap_builder/src/builder/command.rs",
+        "clap_builder/src/output/usage.rs",
+        "clap_mangen/src/render.rs"
+      ],
+      "features": [],
+      "changed_paths": [
+        "clap_builder/src/builder/command.rs",
+        "clap_builder/src/output/usage.rs",
+        "clap_mangen/src/render.rs"
+      ],
+      "observed_by": "junit",
+      "failures": 2,
+      "seconds": {
+        "index": 14.68106,
+        "path": 0.025721,
+        "cargo_graph_plan": 0.799498,
+        "scip_plan": 0.889292
+      },
+      "methods": {
+        "full": {
+          "selected": 1400,
+          "missed_failures": [],
+          "seconds": 33.542241
+        },
+        "owner_only": {
+          "selected": 112,
+          "missed_failures": [],
+          "seconds": 3.419296
+        },
+        "path_rules": {
+          "selected": 1369,
+          "missed_failures": [],
+          "seconds": 18.656338
+        },
+        "cargo_graph": {
+          "selected": 1369,
+          "missed_failures": [],
+          "seconds": 39.823083
+        },
+        "scip": {
+          "selected": 1369,
+          "missed_failures": [],
+          "seconds": 25.23301
+        }
+      }
+    }
+  ],
+  "timings": [
+    {
+      "head": "34430008f695f43d37364ce47cce5156febb1c52",
+      "base": "e6adcc21a6b4ea285bd646e977884c8d653841b7",
+      "selector_seconds": {
+        "index": 36.873541,
+        "path": 0.049167,
+        "cargo_graph_plan": 0.503837,
+        "scip_plan": 0.67831,
+        "base_index": 60.191004,
+        "scip_base_plan": 0.862903,
+        "base_index_size_bytes": 9749538
+      },
+      "index_size_bytes": 9933412,
+      "warm": {
+        "full": [
+          {
+            "seconds": 4.117276,
+            "count": 1411,
+            "failed": 0
+          },
+          {
+            "seconds": 4.588762,
+            "count": 1411,
+            "failed": 0
+          },
+          {
+            "seconds": 4.716887,
+            "count": 1411,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 1.169831,
+            "count": 96,
+            "failed": 0
+          },
+          {
+            "seconds": 1.5829,
+            "count": 96,
+            "failed": 0
+          },
+          {
+            "seconds": 1.921996,
+            "count": 96,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 1.063462,
+            "count": 96,
+            "failed": 0
+          },
+          {
+            "seconds": 1.285864,
+            "count": 96,
+            "failed": 0
+          },
+          {
+            "seconds": 1.699345,
+            "count": 96,
+            "failed": 0
+          }
+        ],
+        "scip_base": [
+          {
+            "seconds": 1.059957,
+            "count": 96,
+            "failed": 0
+          },
+          {
+            "seconds": 1.246363,
+            "count": 96,
+            "failed": 0
+          },
+          {
+            "seconds": 1.618526,
+            "count": 96,
+            "failed": 0
+          }
+        ]
+      },
+      "cold": {
+        "full": [
+          {
+            "seconds": 39.48402,
+            "count": 1411,
+            "failed": 0
+          }
+        ],
+        "path_rules": [
+          {
+            "seconds": 16.547746,
+            "count": 96,
+            "failed": 0
+          }
+        ],
+        "scip": [
+          {
+            "seconds": 13.231457,
+            "count": 96,
+            "failed": 0
+          }
+        ],
+        "scip_base": [
+          {
+            "seconds": 13.799117,
+            "count": 96,
+            "failed": 0
+          }
+        ]
+      },
+      "base_index_overlap": {
+        "shared": 96,
+        "only_head": 0,
+        "only_base": 0
+      }
+    }
+  ]
+}

@@ -6,12 +6,18 @@
 //! them after changing the fixture workspace or the wrapper:
 //!
 //! ```bash
-//! cargo +<nightly> build --manifest-path driver/Cargo.toml
-//! rm -rf tests/fixtures/records
+//! nightly=nightly-2026-06-04
+//! cargo +"$nightly" build --locked --manifest-path driver/Cargo.toml
+//! scratch="$(mktemp -d)"
 //! cd tests/fixtures/workspace
 //! RUSTC_WORKSPACE_WRAPPER=$PWD/../../../driver/target/debug/pion-rustc \
-//!   PION_REFS_DIR=$PWD/../records \
-//!   cargo +<nightly> check --all-targets --target-dir ../../../target/tmp/refs-target
+//!   PION_REFS_DIR="$scratch/refs" \
+//!   cargo +"$nightly" check --all-targets --target-dir "$scratch/target"
+//! # The fixture has unique target names. Keep its filenames independent of Cargo hashes.
+//! for file in "$scratch"/refs/*.json; do
+//!   name="$(basename "$file" | sed -E 's/-[0-9a-f]+[.]/./')"
+//!   cp "$file" "../records/$name"
+//! done
 //! ```
 
 use std::collections::BTreeMap;
@@ -106,6 +112,86 @@ impl Fixture {
     }
 }
 
+#[test]
+fn packages_with_the_same_test_target_and_function_keep_independent_paths() {
+    let mut fixture = Fixture::load();
+    let mut records = records::read_directory(&fixtures().join("records")).unwrap();
+    // Both packages have tests/test.rs with the same two test names. Only
+    // the "unrelated" test in fx-tools calls tools() in these two targets.
+    let mut auth = records
+        .crates
+        .iter()
+        .find(|record| {
+            record
+                .definitions
+                .iter()
+                .any(|item| item.id == "test::compares_sizes")
+        })
+        .unwrap()
+        .clone();
+    auth.package = "fx-auth".into();
+    for item in &mut auth.definitions {
+        item.file = Some("auth/tests/test.rs".into());
+    }
+    auth.mentions.clear();
+    auth.affects
+        .retain(|(changed, _)| changed != "fx_tools::tools");
+    records.crates.push(auth);
+    for _ in 0..2 {
+        fixture.symbols = ReferenceGraph::from_records(&records, &fixture.graph);
+        let common = fixture.plan_edit("tools/src/lib.rs", "self.0 == other.0");
+        assert_eq!(
+            selected(&common),
+            ["fx-auth: compares_sizes", "fx-tools: compares_sizes"]
+        );
+        let separate = fixture.plan_edit("tools/src/lib.rs", "pub fn tools()");
+        assert_eq!(
+            selected(&separate),
+            ["fx-auth: tests::creates_user", "fx-tools: unrelated"]
+        );
+        records.crates.reverse();
+    }
+    // A name collision alone must not select the other package's test.
+    records
+        .crates
+        .last_mut()
+        .unwrap()
+        .affects
+        .retain(|(changed, _)| changed != "fx_tools::{impl#0}::eq");
+    fixture.symbols = ReferenceGraph::from_records(&records, &fixture.graph);
+    let only_tools = fixture.plan_edit("tools/src/lib.rs", "self.0 == other.0");
+    assert_eq!(selected(&only_tools), ["fx-tools: compares_sizes"]);
+}
+
+#[test]
+fn a_shared_crate_name_preserves_references_from_other_targets() {
+    let mut fixture = Fixture::load();
+    let mut records = records::read_directory(&fixtures().join("records")).unwrap();
+    // Another package has a target named fx_tools. Its local symbols need
+    // a namespace, but the external reference in tests/test.rs still uses
+    // the original, unqualified path of the library function.
+    records.crates.push(records::CrateRecords {
+        package: "fx-auth".into(),
+        definitions: vec![records::Definition {
+            id: "fx_tools::main".into(),
+            name: "main".into(),
+            callable: true,
+            test: None,
+            file: None,
+            first_line: None,
+            last_line: None,
+        }],
+        mentions: vec![],
+        affects: vec![],
+    });
+    fixture.symbols = ReferenceGraph::from_records(&records, &fixture.graph);
+    let plan = fixture.plan_edit("tools/src/lib.rs", "pub fn tools()");
+    assert_eq!(
+        selected(&plan),
+        ["fx-auth: tests::creates_user", "fx-tools: unrelated"]
+    );
+}
+
 /// The selected tests as `crate: name` lines; `crate: *` for a whole crate.
 fn selected(plan: &TestPlan) -> Vec<String> {
     let mut lines = Vec::new();
@@ -125,6 +211,32 @@ fn scenarios(plan: &TestPlan) -> Vec<&str> {
         .keys()
         .map(|path| path.as_path().file_name().expect("file name"))
         .collect()
+}
+
+#[test]
+fn a_generated_operator_reaches_the_assertion_in_a_target_named_test() {
+    let plan = Fixture::load().plan_edit("tools/src/lib.rs", "self.0 == other.0");
+    assert_eq!(selected(&plan), ["fx-tools: compares_sizes"]);
+    let path = plan
+        .crates
+        .values()
+        .next()
+        .unwrap()
+        .test_paths
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(
+        path.iter()
+            .map(|symbol| symbol.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "fx_tools::equality",
+            "fx_tools::{impl#0}::eq",
+            "test::compares_sizes#1",
+            "test::compares_sizes"
+        ]
+    );
 }
 
 #[test]

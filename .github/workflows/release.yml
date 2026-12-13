@@ -141,7 +141,8 @@ jobs:
           RUSTC_WORKSPACE_WRAPPER="$GITHUB_WORKSPACE/driver/target/release/pion-rustc" \
             PION_REFS_DIR="$refs" \
             cargo "+$TOOLCHAIN" check --all-targets --target-dir "$RUNNER_TEMP/fixture-target"
-          test -s "$refs/fx_core.test.json"
+          core_records=("$refs"/fx_core-*.test.json)
+          test -s "${core_records[0]}"
           if ls "$refs"/*.failed >/dev/null 2>&1; then
             echo "::error::recording failed for a fixture crate"
             exit 1

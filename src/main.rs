@@ -616,10 +616,16 @@ fn reference_graph(
     scip: Option<&Utf8Path>,
     refs: Option<&Utf8Path>,
     graph: &WorkspaceGraph,
+    read: impl Fn(&RepoPath) -> Option<String>,
 ) -> Result<Option<ReferenceGraph>, Failure> {
     if let Some(path) = scip {
         let index = Index::decode(&std::fs::read(path)?)?;
-        return Ok(Some(ReferenceGraph::build(&index, graph)));
+        return Ok(Some(ReferenceGraph::build_with_source(
+            &index,
+            graph,
+            SelectionLevel::All,
+            read,
+        )));
     }
     if let Some(directory) = refs {
         let records = records::read_directory(directory)?;
@@ -636,8 +642,10 @@ fn impact(args: &ImpactArgs) -> Result<ExitCode, Failure> {
     let manifest_dir = manifest.parent().ok_or("the manifest path has no parent")?;
     let repository = git::repository_root(manifest_dir)?.canonicalize_utf8()?;
     let graph = WorkspaceGraph::load(&manifest, &repository)?;
-    let symbols = reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph)?
-        .ok_or("give --scip or --refs")?;
+    let symbols = reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph, |path| {
+        std::fs::read_to_string(repository.join(path.as_path())).ok()
+    })?
+    .ok_or("give --scip or --refs")?;
     let (scenarios, scenario_roots) = scenario::discover(
         &args.scenario_dirs,
         &repository,
@@ -769,7 +777,13 @@ fn select(args: &Selecting) -> Result<(ChangeSet, TestPlan), Failure> {
             }
             if body_only {
                 let mut syntax_files = BTreeSet::new();
-                for needle in ["#[openapi", "routes!", "get_openapi"] {
+                for needle in [
+                    "#[openapi",
+                    "routes!",
+                    "get_openapi",
+                    "macro_rules!",
+                    "fn fmt",
+                ] {
                     syntax_files.extend(git::files_containing(&repository, &args.base, needle)?);
                 }
                 let level = match args.min_level {
@@ -800,7 +814,18 @@ fn select(args: &Selecting) -> Result<(ChangeSet, TestPlan), Failure> {
     }
     let symbols = match symbols {
         Some(symbols) => Some(symbols),
-        None => reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph)?,
+        None => {
+            let revision = match args.scip_revision {
+                Indexed::Base => Some(&args.base),
+                Indexed::Head => head,
+            };
+            reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph, |path| {
+                match revision {
+                    Some(rev) => git::file_at(&repository, rev, path).ok().flatten(),
+                    None => std::fs::read_to_string(repository.join(path.as_path())).ok(),
+                }
+            })?
+        }
     };
     let lines = match &symbols {
         Some(_) => {
@@ -963,6 +988,9 @@ fn describe(reason: &Reason) -> String {
             FallbackCause::UnnamedTest { test } => format!("a reached test has no name: {test}"),
             FallbackCause::NotRecorded { package } => {
                 format!("references were not recorded for: {package}")
+            }
+            FallbackCause::NoRunnableReferences => {
+                "a changed definition reached no runnable test or scenario".to_owned()
             }
         },
     }
