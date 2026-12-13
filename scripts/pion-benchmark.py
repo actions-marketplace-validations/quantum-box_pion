@@ -261,7 +261,7 @@ class Benchmark:
             if (
                 report["head"] != base or report["changed_paths"] != changed
                 or report.get("features", []) != self.features
-                or report.get("source_patch_sha256", patch_hash) != patch_hash
+                or report.get("source_patch_sha256") != patch_hash
             ):
                 raise ValueError(f"SCIP replay snapshot differs from {donor}")
             index = donor / "index.scip"
@@ -280,7 +280,7 @@ class Benchmark:
             "index": index_seconds, "path": path_seconds,
             "cargo_graph_plan": graph_seconds, "scip_plan": scip_seconds,
         }
-        return owners, downstream, plans, durations
+        return owners, downstream, plans, durations, index
 
     def build_index(self, index):
         if self.features or self.index_threads:
@@ -527,7 +527,7 @@ class Benchmark:
                 patch_hash = hashlib.sha256(diff.encode()).hexdigest()
             base = head if restore else parent
             shared_index = self.output / fixed_head[:7] / "index.scip" if fixed_head else None
-            owners, downstream, plans, durations = self.prepare(
+            owners, downstream, plans, durations, index = self.prepare(
                 directory, base, head=None if restore else head, shared_index=shared_index, patch_hash=patch_hash,
             )
             compiler_metrics = None
@@ -564,8 +564,16 @@ class Benchmark:
                 else:
                     cases = self.listed_selection(directory, label, full, packages, expression)
                     seconds = None
+                    # Recheck narrowed reference selections directly, without
+                    # rerunning identical copies of the whole Crossbeam suite.
+                    if restore and label in ("scip", "compiler_refs") and 0 < len(cases) < len(full):
+                        rerun, seconds = self.test(directory, label, packages, expression)
+                        if rerun != cases:
+                            raise ValueError(f"nextest list and selected run disagree: {label}")
                 if set(cases) - set(full):
                     raise ValueError(f"selected run produced tests absent from full: {label}")
+                if expected is not None and any(failed != full[key] for key, failed in cases.items()):
+                    raise ValueError(f"selected tests changed outcome since the full run: {label}")
                 if full_run and label in plans:
                     audit = self.audit(directory, label, plans[label], full_junit)
                     if audit["observed"] != len(full) or audit["failed"] != sum(full.values()):
@@ -578,9 +586,15 @@ class Benchmark:
                         )
                 methods[label] = {
                     "selected": len(cases),
-                    "missed_failures": [list(key) for key, failed in full.items() if failed and not cases.get(key, False)],
+                    "missed_failures": [
+                        list(key) for key, failed in full.items() if failed and not cases.get(key, False)
+                    ] if full_run else None,
                     "seconds": seconds,
                 }
+                if restore:
+                    identities = json.dumps(sorted(cases), separators=(",", ":")).encode()
+                    methods[label]["test_ids_sha256"] = hashlib.sha256(identities).hexdigest()
+                    methods[label]["executed"] = bool(cases) and seconds is not None
             report = {
                 "head": head, "base": base,
                 "title": self.git("log", "-1", "--format=%s", revision).strip(),
@@ -589,12 +603,19 @@ class Benchmark:
                 "features": self.features,
                 "changed_paths": (directory / "changed-paths.txt").read_text().splitlines(),
                 "observed_by": "junit" if full_run else "nextest-list",
-                "selection_evidence": "nextest-list" if not restore or verify_by_inventory else "executed",
+                "selection_evidence": (
+                    "nextest-list" if not restore else "nextest-list-and-reruns" if verify_by_inventory else "executed"
+                ),
                 "failures": sum(full.values()) if full_run else None,
                 "seconds": durations, "methods": methods,
             }
             if restore:
                 report["source_patch_sha256"] = patch_hash
+                digest = hashlib.sha256()
+                with index.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                report["scip_index_sha256"] = digest.hexdigest()
             if extra:
                 report["additional_patch"] = extra["inverse_patch"]
             if compiler_metrics:
@@ -620,7 +641,7 @@ class Benchmark:
             directory.mkdir()
             head = self.git("rev-parse", "HEAD").strip()
             base = self.git("rev-parse", "HEAD^1").strip()
-            owners, downstream, plans, durations = self.prepare(directory, base, head=head)
+            owners, downstream, plans, durations, _ = self.prepare(directory, base, head=head)
             if self.profile.get("compare_base_index", False):
                 plans["scip_base"], base_metrics = self.base_index_plan(directory, base, head)
                 durations.update(base_metrics)

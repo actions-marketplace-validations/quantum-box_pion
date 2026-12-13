@@ -25,7 +25,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      BASELINE: 003049e3638849e1133c068d94f210dc28e38070
+      # Crossbeam predates the first empty-plan fallback. The serde_json
+      # baseline includes that fallback and the compiler reference fixes.
+      BASELINE: ${{ matrix.baseline || '003049e3638849e1133c068d94f210dc28e38070' }}
       GUARD: 2b226d9ca569836a714d3ff3966b6042e008a35c
     strategy:
       fail-fast: false
@@ -40,6 +42,8 @@ jobs:
             mode: regressions
             case: cc440fb
             threads: 4
+            compare_baseline: true
+            baseline: 26f021a42c4ab4ec72d15d111e87cbcff59efd05
           - label: serde-json-history
             project: serde-json
             mode: history
@@ -120,7 +124,7 @@ jobs:
             "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/pion-public" "$MODE" \
             --compiler-wrapper "$PWD/driver/target/release/pion-rustc" \
             --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
-      - name: Replay the previous release of the benchmark and the guard-only change
+      - name: Replay the baseline and the per-definition fallback
         if: matrix.compare_baseline
         env:
           PROJECT: ${{ matrix.project }}
@@ -146,28 +150,34 @@ jobs:
               --reuse-scip-from "$RUNNER_TEMP/pion-public" \
               --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
           done
-      - name: Verify the paired serde_json results
+      - name: Verify the paired regression results
         if: matrix.compare_baseline
         env:
+          PROJECT: ${{ matrix.project }}
           CASE: ${{ matrix.case }}
           MIXED: ${{ matrix.mixed }}
         run: |
           if [[ "$MIXED" == true ]]; then CASE="$CASE-mixed"; fi
-          jq --exit-status --slurp '
-            def inputs_key: [.head, .features, .source_patch_sha256, .expected_failures, .methods.full.selected];
+          jq --exit-status --slurp --arg project "$PROJECT" '
+            def inputs_key: [.head, .toolchain, .features, .source_patch_sha256, .scip_index_sha256,
+                             .expected_failures, .methods.full.test_ids_sha256];
             .[0] as $before | .[1] as $guard | .[2] as $after |
             (map(inputs_key) | unique | length == 1) and
-            all(.[]; .compiler_recording.failed_records == 0 and
-                .methods.path_rules.selected == .methods.full.selected and
+            all(.[]; .compiler_recording.record_files > 0 and .compiler_recording.failed_records == 0 and
+                .methods.path_rules.test_ids_sha256 == .methods.full.test_ids_sha256 and
                 .methods.path_rules.missed_failures == [] and .methods.compiler_refs.missed_failures == []) and
-            (if $after.additional_patch then
+            (if $project == "crossbeam" then
+               $before.failures == 1 and $before.methods.scip.selected == 0 and
+               $before.methods.scip.missed_failures == $before.expected_failures
+             elif $after.additional_patch then
                $before.failures == 2 and $before.methods.scip.selected == 1 and
                ($before.methods.scip.missed_failures | length) == 1
              else
                $before.failures == 1 and $before.methods.scip.selected == $before.methods.full.selected
              end) and
-            $guard.methods.scip.selected == $after.methods.full.selected and
+            $guard.methods.scip.test_ids_sha256 == $after.methods.full.test_ids_sha256 and
             $guard.methods.scip.missed_failures == [] and
+            $after.methods.scip.executed and $after.methods.compiler_refs.executed and
             $after.methods.scip.missed_failures == [] and
             $after.methods.scip.selected < $after.methods.full.selected and
             $after.methods.compiler_refs.selected < $after.methods.full.selected
@@ -208,7 +218,7 @@ jobs:
             ${{ runner.temp }}/pion-public/*/*.txt
           if-no-files-found: ignore
           retention-days: 14
-      - name: Upload paired serde_json evidence
+      - name: Upload paired regression evidence
         if: ${{ matrix.compare_baseline && !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
