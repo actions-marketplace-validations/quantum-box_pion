@@ -296,6 +296,7 @@ impl ReferenceGraph {
             level,
             ..Self::default()
         };
+        let mut macro_inputs = BTreeMap::new();
         for document in &index.documents {
             let Some(path) = graph.repo_path(&document.relative_path) else {
                 continue;
@@ -303,11 +304,33 @@ impl ReferenceGraph {
             let Some(package) = graph.owner_of(&path).cloned() else {
                 continue;
             };
-            let syntax = read(&path)
+            // Only local macro invocations carry an enclosing range for
+            // their definition. Avoid reading every file in the checkout.
+            let has_macro = document
+                .occurrences
+                .iter()
+                .any(|o| !o.is_definition && o.symbol.ends_with('!') && o.enclosing.is_some());
+            let syntax = (has_macro || level != SelectionLevel::All)
+                .then(|| read(&path))
+                .flatten()
                 .map(|source| ReferenceSyntax::parse(&source))
                 .unwrap_or_default();
+            collect_macro_inputs(&document.occurrences, &syntax, &mut macro_inputs);
             let file = built.add_document(&document.occurrences, &package, &syntax);
             built.files.insert(path, file);
+        }
+        // Require a workspace definition. A foreign type such as String
+        // would otherwise connect unrelated implementations across crates.
+        for definition in built.files.values().flat_map(|file| &file.definitions) {
+            if let Some(inputs) = macro_inputs.remove(&definition.symbol) {
+                for input in inputs {
+                    built
+                        .dependents
+                        .entry(input)
+                        .or_default()
+                        .insert(definition.symbol.clone());
+                }
+            }
         }
         built.link_trait_methods();
         built
@@ -714,6 +737,60 @@ impl ReferenceGraph {
     }
 }
 
+/// Resolve syntax positions against SCIP identities. A generated method
+/// may be absent from the index, so use the receiver type as a conservative
+/// link between the macro (or a callback it consumes) and users of that type.
+fn collect_macro_inputs(
+    occurrences: &[Occurrence],
+    syntax: &ReferenceSyntax,
+    inputs: &mut BTreeMap<SymbolId, BTreeSet<SymbolId>>,
+) {
+    if syntax.macro_impls.is_empty() {
+        return;
+    }
+    let mut ordered: Vec<_> = occurrences.iter().collect();
+    ordered.sort_by_key(|o| o.range.start);
+    let starting_at = |pos| &ordered[ordered.partition_point(|o| o.range.start < pos)..];
+    for link in &syntax.macro_impls {
+        let Some(receiver) = starting_at(link.receiver)
+            .iter()
+            .take_while(|o| o.range.start == link.receiver)
+            .find_map(|o| SymbolId::parse(&o.symbol).filter(SymbolId::is_type))
+        else {
+            continue;
+        };
+        let invocation = starting_at(link.invocation.start);
+        let Some(called) = invocation
+            .iter()
+            .take_while(|o| o.range.start == link.invocation.start)
+            .find(|o| !o.is_definition && o.symbol.ends_with('!'))
+        else {
+            continue;
+        };
+        if let Some(definition) = link.definition
+            && !starting_at(definition)
+                .iter()
+                .take_while(|o| o.range.start == definition)
+                .any(|o| o.is_definition && o.symbol == called.symbol)
+        {
+            continue;
+        }
+        let affected_by = inputs.entry(receiver).or_default();
+        affected_by.insert(SymbolId(called.symbol.clone()));
+        for occurrence in invocation
+            .iter()
+            .take_while(|o| o.range.start < link.invocation.end)
+        {
+            if !occurrence.is_definition
+                && let Some(callback) =
+                    SymbolId::parse(&occurrence.symbol).filter(SymbolId::is_callable)
+            {
+                affected_by.insert(callback);
+            }
+        }
+    }
+}
+
 /// Pops the definitions that end at or before `position`.
 fn close_ended(stack: &mut Vec<&Definition>, position: Position) {
     while stack
@@ -730,6 +807,63 @@ mod tests {
 
     fn symbol(descriptors: &str) -> SymbolId {
         SymbolId(format!("rust-analyzer cargo fx 0.0.0 {descriptors}"))
+    }
+
+    #[test]
+    fn macro_inputs_use_indexed_receivers_and_resolved_macro_identities() {
+        let source = concat!(
+            "use super::{Packet as Wire, Other};\n",
+            "macro_rules! generate {\n",
+            "    (impl Ignore for Other {}) => {};\n",
+            "    ($($f:ident)*) => { $(impl Convert<$f> for Wire { })* };\n",
+            "}\n",
+            "/* α */ generate!(convert);\n",
+            "impl Decode for &Other { methods!(); }\n",
+            "generate!(unrelated);\n",
+        );
+        let syntax = ReferenceSyntax::parse(source);
+        let at = |line: usize, text: &str, name: &str, is_definition| {
+            let column = source.lines().nth(line).unwrap().find(text).unwrap() as u32;
+            let start = Position {
+                line: line as u32,
+                column,
+            };
+            Occurrence {
+                symbol: symbol(name).0,
+                is_definition,
+                range: Range {
+                    start,
+                    end: Position {
+                        column: column + text.len() as u32,
+                        ..start
+                    },
+                },
+                enclosing: None,
+            }
+        };
+        let occurrences = [
+            at(0, "Packet", "Packet#", false),
+            at(0, "Other", "Other#", false),
+            at(1, "generate", "generate!", true),
+            at(5, "generate", "generate!", false),
+            at(5, "convert", "convert().", false),
+            at(6, "Other", "Other#", false),
+            at(6, "methods", "methods!", false),
+            at(7, "generate", "foreign/generate!", false),
+            at(7, "unrelated", "unrelated().", false),
+        ];
+        let mut inputs = BTreeMap::new();
+        collect_macro_inputs(&occurrences, &syntax, &mut inputs);
+        assert_eq!(
+            inputs,
+            BTreeMap::from([
+                (
+                    symbol("Packet#"),
+                    BTreeSet::from([symbol("generate!"), symbol("convert().")])
+                ),
+                (symbol("Other#"), BTreeSet::from([symbol("methods!")])),
+            ])
+        );
     }
 
     #[test]
