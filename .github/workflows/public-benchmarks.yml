@@ -26,9 +26,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      # Crossbeam predates the first empty-plan fallback. The serde_json
-      # baseline includes that fallback and the compiler reference fixes.
-      BASELINE: ${{ matrix.baseline || '003049e3638849e1133c068d94f210dc28e38070' }}
+      # Replay the original empty selections for all three upstream bugs.
+      # Mixed cases start at the first fix to isolate its nonempty-plan gap.
+      BASELINE: ${{ matrix.mixed && '003049e3638849e1133c068d94f210dc28e38070' || '26f021a42c4ab4ec72d15d111e87cbcff59efd05' }}
       GUARD: 2b226d9ca569836a714d3ff3966b6042e008a35c
     strategy:
       fail-fast: false
@@ -44,7 +44,6 @@ jobs:
             case: cc440fb
             threads: 4
             compare_baseline: true
-            baseline: 26f021a42c4ab4ec72d15d111e87cbcff59efd05
           - label: serde-json-history
             project: serde-json
             mode: history
@@ -207,15 +206,23 @@ jobs:
             (map(inputs_key) | unique | length == 1) and
             all(.[]; .compiler_recording.record_files > 0 and .compiler_recording.failed_records == 0 and
                 .methods.path_rules.test_ids_sha256 == .methods.full.test_ids_sha256 and
-                .methods.path_rules.missed_failures == [] and .methods.compiler_refs.missed_failures == []) and
-            (if $project == "crossbeam" then
-               $before.failures == 1 and $before.methods.scip.selected == 0 and
-               $before.methods.scip.missed_failures == $before.expected_failures
-             elif $after.additional_patch then
+                .methods.path_rules.missed_failures == []) and
+            $guard.methods.compiler_refs.missed_failures == [] and
+            $after.methods.compiler_refs.missed_failures == [] and
+            (if $after.additional_patch then
                $before.failures == 2 and $before.methods.scip.selected == 1 and
+               $before.methods.compiler_refs.missed_failures == [] and
                $before.methods.scip.missed_failures == ($before.expected_failures - $before.extra_only_failures)
              else
-               $before.failures == 1 and $before.methods.scip.selected == $before.methods.full.selected
+               $before.failures == 1 and $before.methods.scip.selected == 0 and
+               $before.methods.scip.missed_failures == $before.expected_failures and
+               (if $project == "serde-json" then
+                  $before.methods.compiler_refs.selected == 0 and
+                  $before.methods.compiler_refs.missed_failures == $before.expected_failures
+                else
+                  $before.methods.compiler_refs.selected == 1 and
+                  $before.methods.compiler_refs.missed_failures == []
+                end)
              end) and
             $guard.methods.scip.test_ids_sha256 == $after.methods.full.test_ids_sha256 and
             $guard.methods.scip.missed_failures == [] and
