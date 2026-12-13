@@ -224,6 +224,9 @@ type TraceState<'a> = (&'a SymbolId, bool);
 pub(crate) struct ReferenceReach<'a> {
     first: BTreeMap<&'a SymbolId, (bool, &'a SymbolId)>,
     previous: BTreeMap<TraceState<'a>, Option<TraceState<'a>>>,
+    /// A shortest path explains a selection, but several changes may join
+    /// that path. Keep the other incoming edges for mixed-change coverage.
+    joins: BTreeMap<TraceState<'a>, Vec<TraceState<'a>>>,
 }
 
 impl<'a> ReferenceReach<'a> {
@@ -245,6 +248,30 @@ impl<'a> ReferenceReach<'a> {
         }
         path.reverse();
         path
+    }
+
+    /// Walk the recorded edges backwards once. A test or handler can cover
+    /// several edited definitions even when just one appears in its path.
+    pub(crate) fn leading_to(
+        &self,
+        is_check: impl Fn(&SymbolId) -> bool,
+    ) -> BTreeSet<&'a SymbolId> {
+        let mut pending: Vec<_> = self
+            .previous
+            .keys()
+            .copied()
+            .filter(|(symbol, _)| is_check(symbol))
+            .collect();
+        let mut seen = BTreeSet::new();
+        while let Some(state) = pending.pop() {
+            if seen.insert(state) {
+                pending.extend(self.previous[&state]);
+                if let Some(others) = self.joins.get(&state) {
+                    pending.extend(others);
+                }
+            }
+        }
+        seen.into_iter().map(|(symbol, _)| symbol).collect()
     }
 }
 
@@ -648,6 +675,12 @@ impl ReferenceGraph {
             .collect();
         while let Some((state @ (symbol, registered), origin, previous)) = queue.pop_front() {
             let Entry::Vacant(entry) = reached.previous.entry(state) else {
+                if changed.len() > 1
+                    && self.level == SelectionLevel::All
+                    && let Some(previous) = previous
+                {
+                    reached.joins.entry(state).or_default().push(previous);
+                }
                 continue;
             };
             entry.insert(previous);

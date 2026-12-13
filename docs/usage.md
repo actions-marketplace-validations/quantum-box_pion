@@ -426,9 +426,10 @@ cargo pion audit --plan plan.json --junit full-results.xml
 ## Checking the selection
 
 Static analysis can miss dependencies introduced by macros, reflection, or
-global state. With all reference levels enabled, an attributed production
-change that would leave the plan empty runs the changed crates and their
-Cargo dependents. The plan reports `no_runnable_references`. Configure
+global state. At the default reference level Pion checks each production
+definition independently. When one reaches no test or scenario, Pion runs its
+crate and Cargo dependents in full, even if another edit selected tests.
+The plan reports `no_runnable_references` and retains any traced paths. Configure
 nextest to write a JUnit report for your full-suite
 CI run. For the example below, add this to `.config/nextest.toml`.
 

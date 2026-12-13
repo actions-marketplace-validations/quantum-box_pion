@@ -965,7 +965,7 @@ fn describe(reason: &Reason) -> String {
                 format!("references were not recorded for: {package}")
             }
             FallbackCause::NoRunnableReferences => {
-                "production changes reached no runnable test or scenario".to_owned()
+                "a changed definition reached no runnable test or scenario".to_owned()
             }
         },
     }
