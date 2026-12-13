@@ -160,7 +160,7 @@ jobs:
           if [[ "$MIXED" == true ]]; then CASE="$CASE-mixed"; fi
           jq --exit-status --slurp --arg project "$PROJECT" '
             def inputs_key: [.head, .toolchain, .features, .source_patch_sha256, .scip_index_sha256,
-                             .expected_failures, .methods.full.test_ids_sha256];
+                             .expected_failures, .extra_only_failures, .methods.full.test_ids_sha256];
             .[0] as $before | .[1] as $guard | .[2] as $after |
             (map(inputs_key) | unique | length == 1) and
             all(.[]; .compiler_recording.record_files > 0 and .compiler_recording.failed_records == 0 and
@@ -171,7 +171,7 @@ jobs:
                $before.methods.scip.missed_failures == $before.expected_failures
              elif $after.additional_patch then
                $before.failures == 2 and $before.methods.scip.selected == 1 and
-               ($before.methods.scip.missed_failures | length) == 1
+               $before.methods.scip.missed_failures == ($before.expected_failures - $before.extra_only_failures)
              else
                $before.failures == 1 and $before.methods.scip.selected == $before.methods.full.selected
              end) and
@@ -182,6 +182,9 @@ jobs:
             $after.methods.scip.selected < $after.methods.full.selected and
             $after.methods.compiler_refs.selected < $after.methods.full.selected
           ' "$RUNNER_TEMP"/pion-{before,guard,public}/"$CASE"/summary.json
+          jq -n --arg before "$(git -C "$RUNNER_TEMP/source-before" rev-parse HEAD)" \
+            --arg guard "$(git -C "$RUNNER_TEMP/source-guard" rev-parse HEAD)" --arg after "$(git rev-parse HEAD)" \
+            '{before: $before, guard: $guard, after: $after}' > "$RUNNER_TEMP/pion-public/$CASE/revisions.json"
       - name: Summarize the measured cases
         if: ${{ !cancelled() }}
         run: |
@@ -227,10 +230,15 @@ jobs:
             ${{ runner.temp }}/pion-before/*/*.json
             ${{ runner.temp }}/pion-before/*/*.xml
             ${{ runner.temp }}/pion-before/*/*.log
+            ${{ runner.temp }}/pion-before/*/*.txt
+            ${{ runner.temp }}/pion-before/path-rules.json
             ${{ runner.temp }}/pion-before/*/compiler-check-*/references/*.json
             ${{ runner.temp }}/pion-guard/*/*.json
             ${{ runner.temp }}/pion-guard/*/*.xml
             ${{ runner.temp }}/pion-guard/*/*.log
+            ${{ runner.temp }}/pion-guard/*/*.txt
+            ${{ runner.temp }}/pion-guard/path-rules.json
+            ${{ runner.temp }}/pion-guard/*/compiler-check-*/references/*.json
             ${{ runner.temp }}/pion-public/*/index.scip
             ${{ runner.temp }}/pion-public/*/compiler-check-*/references/*.json
           if-no-files-found: ignore

@@ -508,8 +508,11 @@ class Benchmark:
         expected = None if regression is None else regression.get("expected_failures")
         if expected is not None:
             expected = {tuple(case) for case in expected}
-            if extra:
-                expected.update(tuple(case) for case in extra["expected_failures"])
+        if extra:
+            isolated = {tuple(case) for case in extra["expected_failures"]}
+            if not expected or not isolated or expected & isolated or len(set(restore)) != len(restore):
+                raise ValueError("mixed regressions require disjoint paths and failing tests")
+            expected.update(isolated)
         verify_by_inventory = bool(regression and regression.get("verify_by_inventory"))
         print(f"Replaying {head[:7]} ({'regression' if restore else 'historical'})", flush=True)
         if restore:
@@ -519,8 +522,13 @@ class Benchmark:
             if expected is not None and not expected <= clean.keys():
                 raise ValueError(f"expected test is absent from the positive control: {head}")
         try:
-            for edit in edits:
-                self.reintroduce_regression(parent, edit)
+            if extra:
+                self.reintroduce_regression(parent, extra)
+                control, _ = self.test(directory, "extra-only-control")
+                if control.keys() != clean.keys() or {k for k, bad in control.items() if bad} != isolated:
+                    raise ValueError(f"independent change failed its isolation check: {head}")
+            if regression:
+                self.reintroduce_regression(parent, regression)
             patch_hash = None
             if restore:
                 diff = self.git("diff", "--no-ext-diff", "--no-color", "--full-index", head, "--")
@@ -618,6 +626,7 @@ class Benchmark:
                 report["scip_index_sha256"] = digest.hexdigest()
             if extra:
                 report["additional_patch"] = extra["inverse_patch"]
+                report["extra_only_failures"] = sorted(isolated)
             if compiler_metrics:
                 report["toolchain"] = self.env["RUSTUP_TOOLCHAIN"]
                 report["compiler_recording"] = compiler_metrics
