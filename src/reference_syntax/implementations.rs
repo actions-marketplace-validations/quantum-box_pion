@@ -1,12 +1,17 @@
-//! SCIP often has references to an item macro and its arguments, but no
-//! enclosing definition for the methods it generates. Recover the type
-//! whose users can observe the generated implementation.
+//! Find the receiver type when the index lacks generated methods or the
+//! implicit call made by a formatting macro. SCIP resolves the identities.
 use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::{ImplItem, Item, Type, UseTree};
 
-use super::{Position, Range, position, range};
+use super::{Position, Range, ReferenceSyntax, position, range};
+
+pub(crate) struct FormatImpl {
+    pub method: Position,
+    pub trait_name: Position,
+    pub receiver: Position,
+}
 
 pub(crate) struct MacroImpl {
     pub invocation: Range,
@@ -23,7 +28,7 @@ fn invocation(mac: &syn::Macro) -> Range {
     )
 }
 
-pub(super) fn collect(items: &[Item], links: &mut Vec<MacroImpl>) {
+pub(super) fn collect(items: &[Item], syntax: &mut ReferenceSyntax) {
     let mut types = BTreeMap::new();
     for item in items {
         match item {
@@ -41,10 +46,9 @@ pub(super) fn collect(items: &[Item], links: &mut Vec<MacroImpl>) {
         match item {
             Item::Mod(module) => {
                 if let Some((_, nested)) = &module.content {
-                    collect(nested, links);
+                    collect(nested, syntax);
                 }
             }
-            // impl Trait for Foo { generate_methods!(); }
             Item::Impl(implementation) => {
                 let mut ty = &*implementation.self_ty;
                 while let Type::Reference(reference) = ty {
@@ -54,12 +58,23 @@ pub(super) fn collect(items: &[Item], links: &mut Vec<MacroImpl>) {
                 let Some(name) = path.path.segments.last() else {
                     continue;
                 };
+                let receiver = position(name.ident.span().start());
                 for member in &implementation.items {
                     if let ImplItem::Macro(call) = member {
-                        links.push(MacroImpl {
+                        syntax.macro_impls.push(MacroImpl {
                             invocation: invocation(&call.mac),
-                            receiver: position(name.ident.span().start()),
+                            receiver,
                             definition: None,
+                        });
+                    } else if let ImplItem::Fn(method) = member
+                        && method.sig.ident == "fmt"
+                        && let Some((_, path, _)) = &implementation.trait_
+                        && let Some(trait_name) = path.segments.last()
+                    {
+                        syntax.format_impls.push(FormatImpl {
+                            method: position(method.sig.ident.span().start()),
+                            trait_name: position(trait_name.ident.span().start()),
+                            receiver,
                         });
                     }
                 }
@@ -104,7 +119,7 @@ pub(super) fn collect(items: &[Item], links: &mut Vec<MacroImpl>) {
                 };
                 for target in targets {
                     if let Some(&receiver) = types.get(target) {
-                        links.push(MacroImpl {
+                        syntax.macro_impls.push(MacroImpl {
                             invocation: invocation(&item.mac),
                             receiver,
                             definition: Some(*definition),

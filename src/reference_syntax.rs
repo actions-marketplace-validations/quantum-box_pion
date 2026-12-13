@@ -1,5 +1,5 @@
-//! Syntax evidence for macro-generated implementations and OpenAPI registration.
-mod macros;
+//! Syntax evidence for implicit trait calls, macros and OpenAPI registration.
+mod implementations;
 
 use proc_macro2::{LineColumn, Span};
 use syn::visit::{self, Visit};
@@ -35,14 +35,15 @@ fn range(start: Span, end: Span) -> Range {
 pub(crate) struct ReferenceSyntax {
     spans: Vec<(Range, ReferenceKind)>,
     imports_utoipa_routes: bool,
-    pub(crate) macro_impls: Vec<macros::MacroImpl>,
+    pub(crate) macro_impls: Vec<implementations::MacroImpl>,
+    pub(crate) format_impls: Vec<implementations::FormatImpl>,
 }
 
 impl ReferenceSyntax {
     pub(crate) fn parse(source: &str) -> Self {
         let mut syntax = Self::default();
         if let Ok(file) = syn::parse_file(source) {
-            macros::collect(&file.items, &mut syntax.macro_impls);
+            implementations::collect(&file.items, &mut syntax);
             syntax.imports_utoipa_routes = file
                 .items
                 .iter()
@@ -70,6 +71,11 @@ impl ReferenceSyntax {
                 if let Some(definition) = &mut link.definition {
                     to_bytes(definition);
                 }
+            }
+            for link in &mut syntax.format_impls {
+                to_bytes(&mut link.method);
+                to_bytes(&mut link.trait_name);
+                to_bytes(&mut link.receiver);
             }
         }
         syntax

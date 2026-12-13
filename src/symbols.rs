@@ -306,7 +306,7 @@ impl ReferenceGraph {
             level,
             ..Self::default()
         };
-        let mut macro_inputs = BTreeMap::new();
+        let mut receiver_inputs = BTreeMap::new();
         for document in &index.documents {
             let Some(path) = graph.repo_path(&document.relative_path) else {
                 continue;
@@ -314,25 +314,28 @@ impl ReferenceGraph {
             let Some(package) = graph.owner_of(&path).cloned() else {
                 continue;
             };
-            // Only local macro invocations carry an enclosing range for
-            // their definition. Avoid reading every file in the checkout.
-            let has_macro = document
-                .occurrences
-                .iter()
-                .any(|o| !o.is_definition && o.symbol.ends_with('!') && o.enclosing.is_some());
-            let syntax = (has_macro || level != SelectionLevel::All)
+            // Limit source reads to files that can supply a receiver.
+            let needs_source = document.occurrences.iter().any(|o| {
+                o.enclosing.is_some()
+                    && (if o.is_definition {
+                        o.symbol.ends_with("]fmt().")
+                    } else {
+                        o.symbol.ends_with('!')
+                    })
+            });
+            let syntax = (needs_source || level != SelectionLevel::All)
                 .then(|| read(&path))
                 .flatten()
                 .map(|source| ReferenceSyntax::parse(&source))
                 .unwrap_or_default();
-            collect_macro_inputs(&document.occurrences, &syntax, &mut macro_inputs);
+            collect_receiver_inputs(&document.occurrences, &syntax, &mut receiver_inputs);
             let file = built.add_document(&document.occurrences, &package, &syntax);
             built.files.insert(path, file);
         }
         // Require a workspace definition. A foreign type such as String
         // would otherwise connect unrelated implementations across crates.
         for definition in built.files.values().flat_map(|file| &file.definitions) {
-            if let Some(inputs) = macro_inputs.remove(&definition.symbol) {
+            if let Some(inputs) = receiver_inputs.remove(&definition.symbol) {
                 for input in inputs {
                     built
                         .dependents
@@ -747,26 +750,45 @@ impl ReferenceGraph {
     }
 }
 
-/// Resolve syntax positions against SCIP identities. A generated method
-/// may be absent from the index, so use the receiver type as a conservative
-/// link between the macro (or a callback it consumes) and users of that type.
-fn collect_macro_inputs(
+/// Resolve syntax positions against SCIP identities. Use a receiver type
+/// as an indirect link when a method or its call is absent from the index.
+fn collect_receiver_inputs(
     occurrences: &[Occurrence],
     syntax: &ReferenceSyntax,
     inputs: &mut BTreeMap<SymbolId, BTreeSet<SymbolId>>,
 ) {
-    if syntax.macro_impls.is_empty() {
+    if syntax.macro_impls.is_empty() && syntax.format_impls.is_empty() {
         return;
     }
     let mut ordered: Vec<_> = occurrences.iter().collect();
     ordered.sort_by_key(|o| o.range.start);
     let starting_at = |pos| &ordered[ordered.partition_point(|o| o.range.start < pos)..];
-    for link in &syntax.macro_impls {
-        let Some(receiver) = starting_at(link.receiver)
+    let at = |pos| {
+        starting_at(pos)
             .iter()
-            .take_while(|o| o.range.start == link.receiver)
-            .find_map(|o| SymbolId::parse(&o.symbol).filter(SymbolId::is_type))
-        else {
+            .take_while(move |o| o.range.start == pos)
+    };
+    let receiver_at =
+        |pos| at(pos).find_map(|o| SymbolId::parse(&o.symbol).filter(SymbolId::is_type));
+    for link in &syntax.format_impls {
+        // format!("{:?}", value) can lack a reference to Debug::fmt.
+        // Inherent methods and user-defined traits named Debug or Display
+        // must not connect a change to every user of the type.
+        if at(link.trait_name).any(|o| {
+            o.symbol.starts_with("rust-analyzer cargo core ")
+                && (o.symbol.ends_with(" fmt/Debug#") || o.symbol.ends_with(" fmt/Display#"))
+        }) && let Some(receiver) = receiver_at(link.receiver)
+            && let Some(method) =
+                at(link.method).find(|o| o.is_definition && o.symbol.ends_with("]fmt()."))
+        {
+            inputs
+                .entry(receiver)
+                .or_default()
+                .insert(SymbolId(method.symbol.clone()));
+        }
+    }
+    for link in &syntax.macro_impls {
+        let Some(receiver) = receiver_at(link.receiver) else {
             continue;
         };
         let invocation = starting_at(link.invocation.start);
@@ -778,10 +800,7 @@ fn collect_macro_inputs(
             continue;
         };
         if let Some(definition) = link.definition
-            && !starting_at(definition)
-                .iter()
-                .take_while(|o| o.range.start == definition)
-                .any(|o| o.is_definition && o.symbol == called.symbol)
+            && !at(definition).any(|o| o.is_definition && o.symbol == called.symbol)
         {
             continue;
         }
@@ -855,7 +874,7 @@ mod tests {
     }
 
     #[test]
-    fn macro_inputs_use_indexed_receivers_and_resolved_macro_identities() {
+    fn receiver_links_require_resolved_macro_and_trait_identities() {
         let source = concat!(
             "use super::{Packet as Wire, Other};\n",
             "macro_rules! generate {\n",
@@ -865,6 +884,9 @@ mod tests {
             "/* α */ generate!(convert);\n",
             "impl Decode for &Other { methods!(); }\n",
             "generate!(unrelated);\n",
+            "impl std::fmt::Debug for Wire { fn fmt(&self) {} }\n",
+            "impl custom::Debug for Other { fn fmt(&self) {} }\n",
+            "impl Other { fn fmt(&self) {} }\n",
         );
         let syntax = ReferenceSyntax::parse(source);
         let at = |line: usize, text: &str, name: &str, is_definition| {
@@ -896,15 +918,30 @@ mod tests {
             at(6, "methods", "methods!", false),
             at(7, "generate", "foreign/generate!", false),
             at(7, "unrelated", "unrelated().", false),
+            at(8, "Wire", "Packet#", false),
+            Occurrence {
+                symbol: "rust-analyzer cargo core . fmt/Debug#".to_owned(),
+                ..at(8, "Debug", "fmt/Debug#", false)
+            },
+            at(8, "fmt(", "impl#[Packet][Debug]fmt().", true),
+            at(9, "Other", "Other#", false),
+            at(9, "Debug", "fmt/Debug#", false),
+            at(9, "fmt(", "impl#[Other][Debug]fmt().", true),
+            at(10, "Other", "Other#", false),
+            at(10, "fmt(", "impl#[Other]fmt().", true),
         ];
         let mut inputs = BTreeMap::new();
-        collect_macro_inputs(&occurrences, &syntax, &mut inputs);
+        collect_receiver_inputs(&occurrences, &syntax, &mut inputs);
         assert_eq!(
             inputs,
             BTreeMap::from([
                 (
                     symbol("Packet#"),
-                    BTreeSet::from([symbol("generate!"), symbol("convert().")])
+                    BTreeSet::from([
+                        symbol("generate!"),
+                        symbol("convert()."),
+                        symbol("impl#[Packet][Debug]fmt()."),
+                    ])
                 ),
                 (symbol("Other#"), BTreeSet::from([symbol("methods!")])),
             ])

@@ -777,7 +777,13 @@ fn select(args: &Selecting) -> Result<(ChangeSet, TestPlan), Failure> {
             }
             if body_only {
                 let mut syntax_files = BTreeSet::new();
-                for needle in ["#[openapi", "routes!", "get_openapi", "macro_rules!"] {
+                for needle in [
+                    "#[openapi",
+                    "routes!",
+                    "get_openapi",
+                    "macro_rules!",
+                    "fn fmt",
+                ] {
                     syntax_files.extend(git::files_containing(&repository, &args.base, needle)?);
                 }
                 let level = match args.min_level {
