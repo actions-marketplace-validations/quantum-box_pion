@@ -24,6 +24,7 @@ use rustc_middle::ty::TyCtxt;
 
 struct Recorder {
     suffix: String,
+    marker: Option<std::path::PathBuf>,
 }
 
 impl Callbacks for Recorder {
@@ -35,13 +36,19 @@ impl Callbacks for Recorder {
                 record::write(tcx, directory.as_ref(), &self.suffix)
             }));
             match written {
-                Ok(Ok(())) => {}
+                Ok(Ok(())) => {
+                    if let Some(marker) = &self.marker {
+                        let _ = std::fs::remove_file(marker);
+                    }
+                    return Compilation::Continue;
+                }
                 Ok(Err(error)) => eprintln!("pion-rustc: could not write references: {error}"),
                 Err(_) => eprintln!(
                     "pion-rustc: recording references panicked for crate `{}`; no record was written",
                     tcx.crate_name(rustc_hir::def_id::LOCAL_CRATE)
                 ),
             }
+            mark_failed(self.marker.as_deref());
         }
         Compilation::Continue
     }
@@ -54,9 +61,10 @@ fn main() -> ExitCode {
     // cargo calls a workspace wrapper as `<wrapper> <rustc> <args…>`.
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let suffix = unit_suffix(&arguments);
+    let marker = failure_marker(&arguments, &suffix);
     if std::env::var_os(INNER).is_some() {
         return rustc_driver::catch_with_exit_code(|| {
-            rustc_driver::run_compiler(&arguments, &mut Recorder { suffix })
+            rustc_driver::run_compiler(&arguments, &mut Recorder { suffix, marker })
         });
     }
 
@@ -70,16 +78,14 @@ fn main() -> ExitCode {
             .env(INNER, "1")
             .output()
     });
-    let marker = failure_marker(&arguments, &suffix);
     if let Ok(output) = &recorded
         && output.status.success()
     {
         use std::io::Write as _;
         let _ = std::io::stdout().write_all(&output.stdout);
         let _ = std::io::stderr().write_all(&output.stderr);
-        if let Some(marker) = &marker {
-            let _ = std::fs::remove_file(marker);
-        }
+        // A successful build may still have failed to record references.
+        // Only the recording callback can clear that unit's marker.
         return ExitCode::SUCCESS;
     }
     let Some((rustc, rest)) = arguments.split_first() else {
@@ -91,19 +97,25 @@ fn main() -> ExitCode {
             // The crate compiles, so the recorder is what failed. Leave a
             // marker: whoever reads the records must know this crate's are
             // missing or stale, and not take silence for "nothing refers".
-            if let Some(marker) = &marker {
-                let package = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
-                if let Some(directory) = marker.parent() {
-                    let _ = std::fs::create_dir_all(directory);
-                }
-                let _ = std::fs::write(marker, package);
-            }
+            mark_failed(marker.as_deref());
             ExitCode::SUCCESS
         }
         Ok(status) => ExitCode::from(u8::try_from(status.code().unwrap_or(1)).unwrap_or(1)),
         Err(error) => {
             eprintln!("pion-rustc: could not run `{rustc}`: {error}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+fn mark_failed(marker: Option<&std::path::Path>) {
+    if let Some(marker) = marker {
+        let package = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
+        if let Some(directory) = marker.parent() {
+            let _ = std::fs::create_dir_all(directory);
+        }
+        if let Err(error) = std::fs::write(marker, package) {
+            eprintln!("pion-rustc: could not mark recording failure: {error}");
         }
     }
 }

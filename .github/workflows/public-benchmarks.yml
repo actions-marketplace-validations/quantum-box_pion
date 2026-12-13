@@ -98,6 +98,9 @@ jobs:
             --component rust-analyzer --component rustc-dev --component llvm-tools
           cargo +1.99.1 build --locked --bin cargo-pion
           cargo +nightly-2026-06-04 build --locked --release --manifest-path driver/Cargo.toml
+      - name: Check compiler recording and failure recovery
+        if: matrix.label == 'crossbeam-guard-debug'
+        run: cargo +nightly-2026-06-04 test --locked --release --manifest-path driver/Cargo.toml
       - name: Fetch the pinned public workspace
         env:
           PROJECT: ${{ matrix.project }}

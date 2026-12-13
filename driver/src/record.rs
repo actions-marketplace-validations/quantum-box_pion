@@ -556,10 +556,14 @@ pub fn write(tcx: TyCtxt<'_>, directory: &Path, suffix: &str) -> std::io::Result
     json.push_str("\n]\n}\n");
 
     std::fs::create_dir_all(directory)?;
-    std::fs::write(
-        directory.join(format!("{crate_name}{suffix}.{kind}.json")),
-        json,
-    )
+    // An interrupted write must not leave half a JSON document for the planner.
+    let path = directory.join(format!("{crate_name}{suffix}.{kind}.json"));
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let result = std::fs::write(&temporary, json).and_then(|()| std::fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
 }
 
 /// A JSON string literal.
