@@ -305,10 +305,12 @@ def target_order(directory, config, replay):
 def check_published():
     """Recount each selection and its misses after Actions artifacts expire."""
     report = read(CORPUS.parent / "ci-reference-selection.json")
+    corpus = read(CORPUS)
     path = CORPUS.parent / "ci-reference-tests.csv"
     with path.open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     check({row["case"] for row in rows} == {case["case"] for case in report["cases"]}, path, "case set differs")
+    table = []
     for case in report["cases"]:
         name = case["case"]
         group = [row for row in rows if row["case"] == name]
@@ -321,7 +323,12 @@ def check_published():
             return {key for key, row in tests.items() if row[column] == "1"}
 
         failed = members("failed")
-        check(sorted(failed) == identities(case["full"]["failures"]), name, "failed tests differ")
+        profile = corpus[case["project"]]
+        expected = identities(profile["regressions"][case["upstream_revision"][:7]]["expected_failures"])
+        if name.endswith("-mixed"):
+            expected += identities(profile["mixed_change"]["expected_failures"])
+        check(sorted(failed) == identities(case["full"]["failures"]) == sorted(expected), name, "failed tests differ")
+        counts = {}
         for stage in STAGES:
             for method in ("path_rules", *REFERENCES):
                 column = method if method == "path_rules" else f"{method}_{stage}"
@@ -329,7 +336,14 @@ def check_published():
                 stats = case[stage][method]
                 check(len(selected) == stats["selected"] and fingerprint(selected) == stats["test_ids_sha256"] and
                       sorted(failed - selected) == identities(stats["missed_failures"]), name, f"{column} differs")
-        print(name, f"verified {len(tests)} tests and all selections ({len(failed)} failed)")
+                counts[column] = f"{len(selected)} / {len(failed - selected)}"
+        table.append([name, str(len(failed)), counts["path_rules"], counts["scip_before"], counts["scip_guard"],
+                      counts["scip_after"], counts["compiler_refs_before"], counts["compiler_refs_after"]])
+    print("Recounted the checked-in public benchmark CSV. Cells show selected tests / missed failures.\n")
+    print("| Replay | Failures | Paths | SCIP before | SCIP guard | SCIP after | Compiler before | Compiler after |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for row in table:
+        print("| " + " | ".join(row) + " |")
 
 
 def main():

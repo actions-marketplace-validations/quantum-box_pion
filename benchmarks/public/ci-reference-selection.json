@@ -1,5 +1,5 @@
 {
-  "workflow_run": "https://github.com/quantum-box/pion/actions/runs/49118991674",
+  "workflow_run": "https://github.com/quantum-box/pion/actions/runs/49121291529",
   "runner": "ubuntu-24.04 (x64)",
   "test_toolchain": "nightly-2026-06-04",
   "nextest": "0.9.148",
@@ -10,11 +10,11 @@
       "case": "crossbeam-guard-debug",
       "project": "crossbeam",
       "upstream_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709347",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965325",
       "pion": {
         "before": "26f021a42c4ab4ec72d15d111e87cbcff59efd05",
         "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
-        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+        "after": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4"
       },
       "features": [],
       "changed_paths": [
@@ -125,15 +125,15 @@
         "compiler_only": 0
       },
       "seconds": {
-        "path_rules": 0.0049,
-        "scip_index": 13.9323,
-        "scip_plan": 0.4376,
-        "plain_check": 3.0103,
-        "record_check": 3.626,
-        "compiler_plan": 0.2431,
-        "full_run": 66.7897,
-        "scip_run": 0.1546,
-        "compiler_run": 0.1383,
+        "path_rules": 0.0052,
+        "scip_index": 16.6226,
+        "scip_plan": 0.5245,
+        "plain_check": 3.2925,
+        "record_check": 3.8434,
+        "compiler_plan": 0.2596,
+        "full_run": 65.6311,
+        "scip_run": 0.1448,
+        "compiler_run": 0.1323,
         "path_run": null
       }
     },
@@ -141,11 +141,11 @@
       "case": "serde-json-f32-equality",
       "project": "serde-json",
       "upstream_revision": "80a5406cceca26e72e94b150b2a22547230ac480",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709358",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965309",
       "pion": {
-        "before": "003049e3638849e1133c068d94f210dc28e38070",
+        "before": "26f021a42c4ab4ec72d15d111e87cbcff59efd05",
         "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
-        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+        "after": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4"
       },
       "features": [],
       "changed_paths": [
@@ -173,20 +173,27 @@
           "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
         },
         "scip": {
-          "selected": 141,
-          "missed_failures": [],
-          "evidence": "executed",
-          "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "compiler_refs": {
-          "selected": 26,
-          "missed_failures": [],
-          "evidence": "executed",
-          "test_ids_sha256": "7c0538dd5903f684c7d82461bdf1735d4803f03dad21fa83d2a98c9bd01be9ea"
-        },
-        "scip_fallbacks": [
-          "no_runnable_references"
-        ]
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
       },
       "guard": {
         "compiler_record_files": 10,
@@ -256,27 +263,27 @@
         "compiler_only": 7
       },
       "seconds": {
-        "path_rules": 0.0031,
-        "scip_index": 6.1914,
-        "scip_plan": 0.2824,
-        "plain_check": 8.3007,
-        "record_check": 8.2281,
-        "compiler_plan": 0.1659,
-        "full_run": 3.5293,
-        "scip_run": 0.217,
-        "compiler_run": 0.19,
-        "path_run": 0.4896
+        "path_rules": 0.0043,
+        "scip_index": 7.9433,
+        "scip_plan": 0.3977,
+        "plain_check": 10.4336,
+        "record_check": 10.6418,
+        "compiler_plan": 0.2314,
+        "full_run": 4.7139,
+        "scip_run": 0.2877,
+        "compiler_run": 0.2289,
+        "path_run": 0.6747
       }
     },
     {
       "case": "serde-json-f32-equality-mixed",
       "project": "serde-json",
       "upstream_revision": "80a5406cceca26e72e94b150b2a22547230ac480",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709327",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965428",
       "pion": {
         "before": "003049e3638849e1133c068d94f210dc28e38070",
         "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
-        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+        "after": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4"
       },
       "features": [],
       "changed_paths": [
@@ -409,27 +416,27 @@
         "compiler_only": 7
       },
       "seconds": {
-        "path_rules": 0.0028,
-        "scip_index": 5.4174,
-        "scip_plan": 0.2532,
-        "plain_check": 7.2615,
-        "record_check": 7.4265,
-        "compiler_plan": 0.156,
-        "full_run": 3.1078,
-        "scip_run": 0.1929,
-        "compiler_run": 0.154,
-        "path_run": 0.428
+        "path_rules": 0.0032,
+        "scip_index": 5.5195,
+        "scip_plan": 0.2356,
+        "plain_check": 7.7395,
+        "record_check": 7.7492,
+        "compiler_plan": 0.1604,
+        "full_run": 3.8489,
+        "scip_run": 0.2341,
+        "compiler_run": 0.2022,
+        "path_run": 0.5484
       }
     },
     {
       "case": "serde-json-number-precision",
       "project": "serde-json",
       "upstream_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709336",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102964967",
       "pion": {
-        "before": "003049e3638849e1133c068d94f210dc28e38070",
+        "before": "26f021a42c4ab4ec72d15d111e87cbcff59efd05",
         "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
-        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+        "after": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4"
       },
       "features": [
         "serde_json/arbitrary_precision"
@@ -459,20 +466,27 @@
           "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
         },
         "scip": {
-          "selected": 147,
-          "missed_failures": [],
-          "evidence": "executed",
-          "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "compiler_refs": {
-          "selected": 117,
-          "missed_failures": [],
-          "evidence": "executed",
-          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
-        },
-        "scip_fallbacks": [
-          "no_runnable_references"
-        ]
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
       },
       "guard": {
         "compiler_record_files": 10,
@@ -544,27 +558,27 @@
         "compiler_only": 43
       },
       "seconds": {
-        "path_rules": 0.0029,
-        "scip_index": 5.575,
-        "scip_plan": 0.2602,
-        "plain_check": 7.4752,
-        "record_check": 7.6041,
-        "compiler_plan": 0.162,
-        "full_run": 3.586,
-        "scip_run": 0.2053,
-        "compiler_run": 0.244,
-        "path_run": 0.4471
+        "path_rules": 0.0028,
+        "scip_index": 5.4602,
+        "scip_plan": 0.2553,
+        "plain_check": 7.2508,
+        "record_check": 7.262,
+        "compiler_plan": 0.1586,
+        "full_run": 3.2653,
+        "scip_run": 0.1979,
+        "compiler_run": 0.2305,
+        "path_run": 0.4222
       }
     },
     {
       "case": "serde-json-number-precision-mixed",
       "project": "serde-json",
       "upstream_revision": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709114",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965375",
       "pion": {
         "before": "003049e3638849e1133c068d94f210dc28e38070",
         "guard": "2b226d9ca569836a714d3ff3966b6042e008a35c",
-        "after": "22c697b3c50e9fbd50df59f77560acd2dcd49004"
+        "after": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4"
       },
       "features": [
         "serde_json/arbitrary_precision"
@@ -701,16 +715,16 @@
         "compiler_only": 43
       },
       "seconds": {
-        "path_rules": 0.0028,
-        "scip_index": 5.6551,
-        "scip_plan": 0.2594,
-        "plain_check": 7.6323,
-        "record_check": 7.8319,
-        "compiler_plan": 0.1646,
-        "full_run": 3.4877,
-        "scip_run": 0.2049,
-        "compiler_run": 0.2416,
-        "path_run": 0.4395
+        "path_rules": 0.0014,
+        "scip_index": 5.7196,
+        "scip_plan": 0.2654,
+        "plain_check": 7.7424,
+        "record_check": 7.8438,
+        "compiler_plan": 0.1648,
+        "full_run": 3.4956,
+        "scip_run": 0.2142,
+        "compiler_run": 0.2488,
+        "path_run": 0.4631
       }
     }
   ],
@@ -718,7 +732,7 @@
     {
       "project": "crossbeam",
       "head": "4747f7907d053966fa1d9a1b563e1a56fcf24681",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709355",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965274",
       "observed_by": "nextest-list",
       "missed_failures": null,
       "build_jobs_with_identical_selections": [
@@ -811,7 +825,7 @@
     {
       "project": "serde-json",
       "head": "f51fa15a7015c7d02817a46d2db44c899a0016e8",
-      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709333",
+      "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965255",
       "observed_by": "nextest-list",
       "missed_failures": null,
       "ranges": [
@@ -899,9 +913,9 @@
     }
   ],
   "target_order_control": {
-    "ci_job": "https://github.com/quantum-box/pion/actions/runs/49118991674/job/151095709347",
+    "ci_job": "https://github.com/quantum-box/pion/actions/runs/49121291529/job/151102965325",
     "upstream_revision": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
-    "planner": "22c697b3c50e9fbd50df59f77560acd2dcd49004",
+    "planner": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4",
     "patch": "crossbeam-atomic-add.patch",
     "features": [
       "crossbeam-utils/atomic"
@@ -1014,7 +1028,7 @@
       }
     },
     "after": {
-      "wrapper": "22c697b3c50e9fbd50df59f77560acd2dcd49004",
+      "wrapper": "865c7eb3cac46b7a461a0db0ef552120cc82f1b4",
       "test_first": {
         "selected": 10,
         "missed_failures": [],
