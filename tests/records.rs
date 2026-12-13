@@ -128,6 +128,32 @@ fn scenarios(plan: &TestPlan) -> Vec<&str> {
 }
 
 #[test]
+fn a_generated_operator_reaches_the_assertion_in_a_target_named_test() {
+    let plan = Fixture::load().plan_edit("tools/src/lib.rs", "self.0 == other.0");
+    assert_eq!(selected(&plan), ["fx-tools: compares_sizes"]);
+    let path = plan
+        .crates
+        .values()
+        .next()
+        .unwrap()
+        .test_paths
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(
+        path.iter()
+            .map(|symbol| symbol.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "fx_tools::equality",
+            "fx_tools::{impl#0}::eq",
+            "test::compares_sizes#1",
+            "test::compares_sizes"
+        ]
+    );
+}
+
+#[test]
 fn a_method_body_selects_the_tests_and_scenarios_that_call_it() {
     let plan = Fixture::load().plan_edit("core/src/token.rs", "self.age > LIMIT");
 

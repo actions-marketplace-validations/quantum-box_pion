@@ -17,6 +17,7 @@ use pion::git::ChangedLine;
 use pion::lockfile::{LockChange, LockedPackage};
 use pion::scenario::{self, Scenario};
 use pion::scip::Index;
+use pion::symbols::SelectionLevel;
 use pion::{
     ChangeSet, FallbackCause, Narrowing, Planner, Reason, ReferenceGraph, RepoPath, ScenarioReason,
     Selection, TestPlan, WorkspaceGraph,
@@ -63,7 +64,10 @@ impl Fixture {
     fn load() -> Self {
         let root = root();
         let graph = WorkspaceGraph::load(&root.join("Cargo.toml"), &root).expect("workspace loads");
-        let symbols = ReferenceGraph::build(index(), &graph);
+        let symbols =
+            ReferenceGraph::build_with_source(index(), &graph, SelectionLevel::All, |path| {
+                std::fs::read_to_string(root.join(path.as_path())).ok()
+            });
         let (scenarios, scenario_roots) = scenario::discover(
             &[root.join("api/tests/scenarios")],
             &root,
@@ -142,6 +146,19 @@ fn scenarios(plan: &TestPlan) -> Vec<&str> {
         .keys()
         .map(|path| path.as_path().file_name().expect("file name"))
         .collect()
+}
+
+#[test]
+fn a_macro_in_an_impl_reaches_users_of_the_indexed_receiver() {
+    let mut fixture = Fixture::load();
+    let file = "tools/src/lib.rs";
+    let plan = fixture.plan_edit(file, "self.0 == other.0");
+    assert_eq!(selected(&plan), ["fx-tools: compares_sizes"]);
+
+    // With no source, the index alone has no edge out of the macro.
+    fixture.symbols = ReferenceGraph::build(index(), &fixture.graph);
+    let plan = fixture.plan_edit(file, "self.0 == other.0");
+    assert_eq!(selected(&plan), ["fx-auth: *", "fx-tools: *"]);
 }
 
 #[test]
