@@ -12,6 +12,7 @@ on:
       - benchmarks/public/crossbeam.Cargo.lock
       - benchmarks/public/crossbeam-guard-debug.patch
       - benchmarks/public/serde-json.Cargo.lock
+      - benchmarks/public/serde-json-map-is-empty.patch
       - src/**
       - driver/**
 
@@ -24,7 +25,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      BASELINE: 26f021a42c4ab4ec72d15d111e87cbcff59efd05
+      BASELINE: 003049e3638849e1133c068d94f210dc28e38070
+      GUARD: 2b226d9ca569836a714d3ff3966b6042e008a35c
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +56,20 @@ jobs:
             case: 80a5406
             threads: 4
             compare_baseline: true
+          - label: serde-json-number-precision-mixed
+            project: serde-json
+            mode: regressions
+            case: 738afeb
+            threads: 4
+            compare_baseline: true
+            mixed: true
+          - label: serde-json-f32-equality-mixed
+            project: serde-json
+            mode: regressions
+            case: 80a5406
+            threads: 4
+            compare_baseline: true
+            mixed: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -91,65 +107,81 @@ jobs:
           PROJECT: ${{ matrix.project }}
           MODE: ${{ matrix.mode }}
           CASE: ${{ matrix.case }}
+          MIXED: ${{ matrix.mixed }}
           TEST_THREADS: ${{ matrix.threads }}
         run: |
           if [[ "$MODE" == history ]]; then
             args=(--fixed-head-history)
           else
             args=(--case "$CASE")
+            if [[ "$MIXED" == true ]]; then args+=(--mixed); fi
           fi
           python3 scripts/pion-benchmark.py "$PROJECT" "$RUNNER_TEMP/upstream" \
             "$PWD/target/debug/cargo-pion" "$RUNNER_TEMP/pion-public" "$MODE" \
             --compiler-wrapper "$PWD/driver/target/release/pion-rustc" \
             --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
-      - name: Replay with baseline Pion on the same runner
+      - name: Replay the previous release of the benchmark and the guard-only change
         if: matrix.compare_baseline
         env:
           PROJECT: ${{ matrix.project }}
           CASE: ${{ matrix.case }}
+          MIXED: ${{ matrix.mixed }}
           TEST_THREADS: ${{ matrix.threads }}
         run: |
-          baseline_dir="$RUNNER_TEMP/pion-baseline"
-          git worktree add --detach "$baseline_dir" "$BASELINE"
-          (
-            cd "$baseline_dir"
-            cargo +1.99.1 build --locked --bin cargo-pion
-            cargo +nightly-2026-06-04 build --locked --release --manifest-path driver/Cargo.toml
-          )
-          python3 scripts/pion-benchmark.py "$PROJECT" "$RUNNER_TEMP/upstream" \
-            "$baseline_dir/target/debug/cargo-pion" "$RUNNER_TEMP/pion-before" regressions \
-            --compiler-wrapper "$baseline_dir/driver/target/release/pion-rustc" \
-            --reuse-scip-from "$RUNNER_TEMP/pion-public" \
-            --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" --case "$CASE"
+          args=(--case "$CASE")
+          if [[ "$MIXED" == true ]]; then args+=(--mixed); fi
+          for variant in before guard; do
+            revision="$BASELINE"
+            if [[ "$variant" == guard ]]; then revision="$GUARD"; fi
+            checkout="$RUNNER_TEMP/source-$variant"
+            git worktree add --detach "$checkout" "$revision"
+            (
+              cd "$checkout"
+              cargo +1.99.1 build --locked --bin cargo-pion
+              cargo +nightly-2026-06-04 build --locked --release --manifest-path driver/Cargo.toml
+            )
+            python3 scripts/pion-benchmark.py "$PROJECT" "$RUNNER_TEMP/upstream" \
+              "$checkout/target/debug/cargo-pion" "$RUNNER_TEMP/pion-$variant" regressions \
+              --compiler-wrapper "$checkout/driver/target/release/pion-rustc" \
+              --reuse-scip-from "$RUNNER_TEMP/pion-public" \
+              --optional-path-edges --index-threads 2 --build-jobs 2 --test-threads "$TEST_THREADS" "${args[@]}"
+          done
       - name: Verify the paired serde_json results
         if: matrix.compare_baseline
         env:
           CASE: ${{ matrix.case }}
+          MIXED: ${{ matrix.mixed }}
         run: |
-          jq --exit-status --slurpfile before "$RUNNER_TEMP/pion-before/$CASE/summary.json" '
-            $before[0] as $b |
-            .head == $b.head and .features == $b.features and .failures == 1 and
-            .changed_paths == $b.changed_paths and
-            .expected_failures == $b.expected_failures and
-            .methods.full.selected == $b.methods.full.selected and
-            .methods.path_rules.selected == $b.methods.path_rules.selected and
-            .methods.path_rules.missed_failures == [] and
-            .compiler_recording.failed_records == 0 and $b.compiler_recording.failed_records == 0 and
-            .methods.compiler_refs.selected < .methods.full.selected and
-            ([ $b.methods.scip, $b.methods.compiler_refs ] |
-              all(.selected == 0 and (.missed_failures | length) == 1)) and
-            ([ .methods.scip, .methods.compiler_refs ] |
-              all(.selected > 0 and .missed_failures == []))
-          ' "$RUNNER_TEMP/pion-public/$CASE/summary.json"
+          if [[ "$MIXED" == true ]]; then CASE="$CASE-mixed"; fi
+          jq --exit-status --slurp '
+            def inputs_key: [.head, .features, .source_patch_sha256, .expected_failures, .methods.full.selected];
+            .[0] as $before | .[1] as $guard | .[2] as $after |
+            (map(inputs_key) | unique | length == 1) and
+            all(.[]; .compiler_recording.failed_records == 0 and
+                .methods.path_rules.selected == .methods.full.selected and
+                .methods.path_rules.missed_failures == [] and .methods.compiler_refs.missed_failures == []) and
+            (if $after.additional_patch then
+               $before.failures == 2 and $before.methods.scip.selected == 1 and
+               ($before.methods.scip.missed_failures | length) == 1
+             else
+               $before.failures == 1 and $before.methods.scip.selected == $before.methods.full.selected
+             end) and
+            $guard.methods.scip.selected == $after.methods.full.selected and
+            $guard.methods.scip.missed_failures == [] and
+            $after.methods.scip.missed_failures == [] and
+            $after.methods.scip.selected < $after.methods.full.selected and
+            $after.methods.compiler_refs.selected < $after.methods.full.selected
+          ' "$RUNNER_TEMP"/pion-{before,guard,public}/"$CASE"/summary.json
       - name: Summarize the measured cases
         if: ${{ !cancelled() }}
         run: |
           {
             printf '| Pion | Revision | Full | Paths + downstream | SCIP | Compiler refs | Failures | Paths / SCIP / compiler misses |\n'
             printf '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n'
-            for replay in pion-before pion-public; do
+            for replay in pion-before pion-guard pion-public; do
               revision="$GITHUB_SHA"
               [[ "$replay" != pion-before ]] || revision="$BASELINE"
+              [[ "$replay" != pion-guard ]] || revision="$GUARD"
               for result in "$RUNNER_TEMP/$replay"/*/summary.json; do
                 [[ -f "$result" ]] || continue
                 jq -r --arg pion "${revision:0:7}" '
@@ -186,6 +218,9 @@ jobs:
             ${{ runner.temp }}/pion-before/*/*.xml
             ${{ runner.temp }}/pion-before/*/*.log
             ${{ runner.temp }}/pion-before/*/compiler-check-*/references/*.json
+            ${{ runner.temp }}/pion-guard/*/*.json
+            ${{ runner.temp }}/pion-guard/*/*.xml
+            ${{ runner.temp }}/pion-guard/*/*.log
             ${{ runner.temp }}/pion-public/*/index.scip
             ${{ runner.temp }}/pion-public/*/compiler-check-*/references/*.json
           if-no-files-found: ignore

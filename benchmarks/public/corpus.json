@@ -78,6 +78,11 @@
     "root_paths": {"src/": "serde_json", "tests/": "serde_json"},
     "workspace_filters": true,
     "timings": [],
+    "mixed_change": {
+      "paths": ["src/map.rs"],
+      "inverse_patch": "serde-json-map-is-empty.patch",
+      "expected_failures": [["serde_json::map", "test_append"]]
+    },
     "regressions": {
       "738afeb": {
         "paths": ["src/number.rs"],

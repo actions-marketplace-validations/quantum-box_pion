@@ -2,6 +2,7 @@
 """Compare path rules and Pion against nextest on pinned public workspaces."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,9 @@ def main():
         "--resume", action="store_true", help="skip finished historical or regression replays"
     )
     parser.add_argument("--case", action="append", help="limit regression replay to these commit prefixes")
+    parser.add_argument(
+        "--mixed", action="store_true", help="also inject the project's independent regression",
+    )
     parser.add_argument(
         "--fixed-head-history", action="store_true",
         help="measure cumulative diffs from each base to the pinned head",
@@ -61,6 +65,8 @@ def main():
         parser.error("--build-jobs and --test-threads must be positive")
     if args.case and (args.mode != "regressions" or set(args.case) - profile["regressions"].keys()):
         parser.error("--case requires regression revisions listed in the project profile")
+    if args.mixed and (args.mode != "regressions" or "mixed_change" not in profile):
+        parser.error("--mixed requires a project with a configured mixed regression")
     repo = args.repo.resolve()
     output = args.output.resolve()
     if output.is_relative_to(repo):
@@ -101,7 +107,10 @@ def main():
         elif args.mode == "regressions":
             compiler_cases = profile.get("compiler_variant_cases") if args.compiler_wrapper else None
             for revision in args.case or compiler_cases or profile["regressions"]:
-                bench.replay(revision, regression=profile["regressions"][revision])
+                bench.replay(
+                    revision, regression=profile["regressions"][revision],
+                    extra=profile["mixed_change"] if args.mixed else None,
+                )
         else:
             bench.time_runs()
     finally:
@@ -234,7 +243,7 @@ class Benchmark:
         downstream = {consumer for owner in owners for consumer in self.rules["downstream"][owner]}
         return owners, downstream
 
-    def prepare(self, directory, base, *, head=None, shared_index=None):
+    def prepare(self, directory, base, *, head=None, shared_index=None, patch_hash=None):
         listed = directory / "changed-paths.txt"
         start = time.perf_counter()
         changed = self.git("diff", "--name-only", "--no-renames", base, "--").splitlines()
@@ -252,6 +261,7 @@ class Benchmark:
             if (
                 report["head"] != base or report["changed_paths"] != changed
                 or report.get("features", []) != self.features
+                or report.get("source_patch_sha256", patch_hash) != patch_hash
             ):
                 raise ValueError(f"SCIP replay snapshot differs from {donor}")
             index = donor / "index.scip"
@@ -484,12 +494,13 @@ class Benchmark:
         else:
             self.restore_production(parent, paths, retain_inline_tests=case.get("keep_inline_tests", False))
 
-    def replay(self, revision, *, regression=None, fixed_head=None):
-        restore = () if regression is None else regression["paths"]
+    def replay(self, revision, *, regression=None, fixed_head=None, extra=None):
+        edits = [edit for edit in (regression, extra) if edit]
+        restore = [path for edit in edits for path in edit["paths"]]
         self.git("switch", "--detach", fixed_head or revision)
         head = self.git("rev-parse", "HEAD").strip()
         parent = self.git("rev-parse", f"{revision}^1").strip()
-        directory = self.output / revision[:7]
+        directory = self.output / (revision[:7] + ("-mixed" if extra else ""))
         if self.resume and (directory / "summary.json").exists():
             return
         directory.mkdir(exist_ok=self.resume)
@@ -497,6 +508,8 @@ class Benchmark:
         expected = None if regression is None else regression.get("expected_failures")
         if expected is not None:
             expected = {tuple(case) for case in expected}
+            if extra:
+                expected.update(tuple(case) for case in extra["expected_failures"])
         verify_by_inventory = bool(regression and regression.get("verify_by_inventory"))
         print(f"Replaying {head[:7]} ({'regression' if restore else 'historical'})", flush=True)
         if restore:
@@ -506,12 +519,16 @@ class Benchmark:
             if expected is not None and not expected <= clean.keys():
                 raise ValueError(f"expected test is absent from the positive control: {head}")
         try:
+            for edit in edits:
+                self.reintroduce_regression(parent, edit)
+            patch_hash = None
             if restore:
-                self.reintroduce_regression(parent, regression)
+                diff = self.git("diff", "--no-ext-diff", "--no-color", "--full-index", head, "--")
+                patch_hash = hashlib.sha256(diff.encode()).hexdigest()
             base = head if restore else parent
             shared_index = self.output / fixed_head[:7] / "index.scip" if fixed_head else None
             owners, downstream, plans, durations = self.prepare(
-                directory, base, head=None if restore else head, shared_index=shared_index,
+                directory, base, head=None if restore else head, shared_index=shared_index, patch_hash=patch_hash,
             )
             compiler_metrics = None
             if self.compiler_wrapper:
@@ -576,6 +593,10 @@ class Benchmark:
                 "failures": sum(full.values()) if full_run else None,
                 "seconds": durations, "methods": methods,
             }
+            if restore:
+                report["source_patch_sha256"] = patch_hash
+            if extra:
+                report["additional_patch"] = extra["inverse_patch"]
             if compiler_metrics:
                 report["toolchain"] = self.env["RUSTUP_TOOLCHAIN"]
                 report["compiler_recording"] = compiler_metrics

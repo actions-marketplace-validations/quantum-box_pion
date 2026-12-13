@@ -1,0 +1,9 @@
+diff --git a/src/map.rs b/src/map.rs
+--- a/src/map.rs
++++ b/src/map.rs
+@@ -306,4 +306,4 @@ impl Map<String, Value> {
+     #[inline]
+     pub fn is_empty(&self) -> bool {
+-        self.map.is_empty()
++        !self.map.is_empty()
+     }
