@@ -85,12 +85,15 @@ jobs:
           cargo build --release --locked --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/cargo-pion-$TARGET.tar.gz" -C "target/$TARGET/release" cargo-pion
-      - name: Check that the binary runs
+      - name: Check the CLI version against the release tag
         env:
           TARGET: ${{ matrix.target }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
-          "target/$TARGET/release/cargo-pion" pion --version
+          version=$("target/$TARGET/release/cargo-pion" pion --version)
+          echo "$version"
+          test "$version" = "cargo-pion ${TAG#v}"
       - uses: actions/upload-artifact@v4
         with:
           name: cargo-pion-${{ matrix.target }}
@@ -157,7 +160,7 @@ jobs:
   publish:
     name: Publish the release
     needs: [prepare, cli, driver]
-    if: needs.prepare.outputs.publish == 'true'
+    if: github.event_name == 'push' && needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:

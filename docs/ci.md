@@ -40,8 +40,8 @@ The check with `pion-rustc` still runs, in its own job, and saves the records
 of this revision for the runs that come after. It is not on the path to the
 plan.
 
-When upgrading to the [source build](usage.md#from-source), regenerate the
-base records with a fresh Cargo target directory. The new wrapper separates
+When upgrading from v0.1.x to v0.2.0, regenerate the base records with an
+empty `PION_REFS_DIR` and a fresh Cargo target directory. The wrapper separates
 same-named Cargo targets. Earlier records can be missing references when a
 benchmark and a test shared a name. See [compiler records](usage.md#references-from-the-compiler)
 for cache reuse and failure handling.
