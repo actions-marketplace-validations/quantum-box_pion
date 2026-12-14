@@ -32,7 +32,7 @@ own library, so it must match the nightly that builds your workspace. See
 ### In GitHub Actions
 
 ```yaml
-- uses: quantum-box/pion@e10d2f9f57f11676f225d90390d82d3cf74b664c # installer from v0.1.9
+- uses: quantum-box/pion@ecffa7483268ccc100df08377bf3a911d0acc197 # v0.2.0
   id: pion
   with:
     version: v0.2.0
