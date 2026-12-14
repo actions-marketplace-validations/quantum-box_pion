@@ -26,8 +26,8 @@ Install the [prebuilt CLI](https://github.com/quantum-box/pion/releases) on Linu
 archive against `SHA256SUMS`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/quantum-box/pion/v0.1.7/scripts/install.sh \
-  | PION_VERSION=v0.1.7 sh
+curl -fsSL https://raw.githubusercontent.com/quantum-box/pion/v0.2.0/scripts/install.sh \
+  | PION_VERSION=v0.2.0 sh
 ```
 
 From a Git checkout of your Rust workspace, compare the working tree with
@@ -94,7 +94,7 @@ selection against full runs.
 ## GitHub Actions
 
 ```yaml
-- uses: quantum-box/pion@v0.1.7
+- uses: quantum-box/pion@v0.2.0
 - run: cargo pion plan --base "$BASE_SHA" --format github-output >> "$GITHUB_OUTPUT"
   id: plan
 ```
@@ -105,7 +105,7 @@ fan out the selected tests, and reuse compiler references from an earlier run.
 
 ## Explore the workspace in 3D
 
-Install pion [from source](docs/usage.md#from-source) and run `cargo pion space`.
+Run `cargo pion space` or pass a saved plan with `cargo pion space --plan plan.json`.
 Open `target/pion/space.html` to browse Cargo dependencies, trace paths between
 crates, and drill into files and references. [See the workspace map options](docs/usage.md#explore-a-workspace-in-3d).
 
@@ -122,8 +122,8 @@ and cumulative diffs, regression detection, and index reuse. In three
 paths plus downstream crates selected **947 tests**, SCIP **159**, and
 compiler references **144**. All three methods caught the three failures.
 The [timings](docs/benchmarks.md#what-the-savings-cost) include planning
-costs, which can offset the time saved by running fewer tests. These
-results use the [source build](docs/usage.md#from-source).
+costs, which can offset the time saved by running fewer tests. The selection
+fixes measured in those replays ship in v0.2.0.
 
 pion is early-stage. Keep a full-suite run in CI and use `cargo pion audit`
 to find failures the plan missed. [Audit a full run](docs/usage.md#checking-the-selection).

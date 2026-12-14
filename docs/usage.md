@@ -14,13 +14,13 @@ Each release has prebuilt binaries for Linux (x86_64 and aarch64) and macOS
 download against it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/quantum-box/pion/v0.1.7/scripts/install.sh \
-  | PION_VERSION=v0.1.7 sh
+curl -fsSL https://raw.githubusercontent.com/quantum-box/pion/v0.2.0/scripts/install.sh \
+  | PION_VERSION=v0.2.0 sh
 ```
 
 | Variable | Meaning |
 | --- | --- |
-| `PION_VERSION` | Release to install, such as `v0.1.7`. Default: `latest` |
+| `PION_VERSION` | Release to install, such as `v0.2.0`. Default: `latest` |
 | `PION_INSTALL_DIR` | Where the binaries go. Default: `$CARGO_HOME/bin` or `~/.cargo/bin` when `CARGO_HOME` is unset |
 | `PION_RUSTC_NIGHTLY` | Also install `pion-rustc` built for this nightly, such as `nightly-2026-06-04` |
 
@@ -32,10 +32,10 @@ own library, so it must match the nightly that builds your workspace. See
 ### In GitHub Actions
 
 ```yaml
-- uses: quantum-box/pion@42be845a7d469105f1bc3a8457557db83b7271a4 # v0.1.7
+- uses: quantum-box/pion@e10d2f9f57f11676f225d90390d82d3cf74b664c # installer from v0.1.9
   id: pion
   with:
-    version: v0.1.7
+    version: v0.2.0
     rustc-nightly: nightly-2026-06-04   # omit to install cargo-pion only
 
 - run: rustup toolchain install nightly-2026-06-04 --profile minimal
@@ -53,7 +53,7 @@ The action is listed as Setup pion on GitHub Marketplace. A release tag
 installs that release by default. [Setup pion on GitHub Marketplace](https://github.com/marketplace/actions/setup-pion).
 
 ```yaml
-- uses: quantum-box/pion@v0.1.7
+- uses: quantum-box/pion@v0.2.0
 ```
 
 For a workflow that guards a deployment, pin the action to a commit and
@@ -144,7 +144,7 @@ RUSTC_WORKSPACE_WRAPPER=/path/to/pion-rustc PION_REFS_DIR="$PWD/target/pion/refs
 cargo pion plan --base origin/main --refs target/pion/refs
 ```
 
-The [source build](#from-source) writes one JSON file per Cargo compilation
+Starting in v0.2.0, `pion-rustc` writes one JSON file per Cargo compilation
 unit. The filename includes Cargo's metadata hash so a test and a benchmark
 with the same name can coexist. A `#[bench]` function does not count as a
 runnable test. Older record filenames remain readable.
@@ -316,8 +316,7 @@ rule, for callers that gate a deployment on the plan.
 
 ## Explore a workspace in 3D
 
-Install pion [from source](#from-source) and run this from a Git checkout of a
-Rust workspace.
+Run this from a Git checkout of a Rust workspace.
 
 ```bash
 cargo pion space
@@ -398,8 +397,8 @@ a changed definition is affected, and so on, until it reaches test functions.
 | An item is defined inside a function body (a mock in a test) | It belongs to that function: it cannot be named from outside |
 | A blank line or comment is added between items | Ignored |
 
-Build [from source](#from-source) for the receiver links and per-definition
-fallback described here. These links use source from the indexed revision. They can include tests
+The receiver links and per-definition fallback are available in v0.2.0.
+These links use source from the indexed revision. They can include tests
 that mention the type without using the implementation. A substituted type,
 an unresolved import or a call through code missing from the index can
 still hide a dependency. A path through a type in `test_paths` records
@@ -432,9 +431,9 @@ groups alongside the selection.
 
 ## Reference levels for function-body edits
 
-Install pion [from source](#from-source) to use the opt-in `--min-level` flag.
-The default `all` keeps all reference paths. `runtime` drops paths
-that reach a test only through OpenAPI metadata, such as a handler in
+The `--min-level` flag defaults to `all`, which keeps all reference paths.
+`runtime` drops paths that reach a test only through OpenAPI metadata,
+such as a handler in
 `#[openapi(paths(...))]` or a registered router used solely through
 `get_openapi()`. It keeps paths through router registrations that can
 serve a request. `direct` also drops paths that require a recognized

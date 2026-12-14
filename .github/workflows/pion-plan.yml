@@ -71,7 +71,7 @@ jobs:
       run:
         shell: bash
     env:
-      PION_VERSION: v0.1.9
+      PION_VERSION: v0.2.0
       PION_TOOLCHAIN: ${{ inputs.rustc-nightly }}
       PION_TARGET: ${{ inputs.target }}
       PION_WORKSPACE: ${{ inputs.workspace }}
