@@ -46,6 +46,51 @@ The [order control](https://github.com/quantum-box/pion/actions/runs/49121291529
 
 The old plan in the first row listed two benchmark names, which matched zero runnable tests. Each new recording retained both source files, with 20 test descriptors in the integration target and zero in the benchmark. Both new selections reproduced exactly the ten failures.
 
+## Release binaries on Apple silicon
+
+[All seven Linux CI jobs on the release tag](https://github.com/quantum-box/pion/actions/runs/49194078305) passed. Rebuilding the [per-test CSV](../benchmarks/public/ci-reference-tests.csv) from the 14 artifacts reproduced all 1,235 rows byte for byte. All 16 history ranges also had the same selection hashes as the earlier CI run.
+
+We repeated the three upstream replays with the macOS arm64 binaries from [v0.1.9](https://github.com/quantum-box/pion/releases/tag/v0.1.9) and [v0.2.0](https://github.com/quantum-box/pion/releases/tag/v0.2.0). Each cell shows **tests selected / failures missed**. Each pair used one SCIP index, matching features and fresh compiler records for each wrapper.
+
+| Replay | Paths + downstream | SCIP v0.1.9 | SCIP v0.2.0 | Compiler v0.1.9 | Compiler v0.2.0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| serde_json number precision | 147 / 0 | 0 / 1 | 76 / 0 | 0 / 1 | 117 / 0 |
+| serde_json f32 equality | 141 / 0 | 0 / 1 | 66 / 0 | 0 / 1 | 26 / 0 |
+| Crossbeam guard formatting | 658 / 0 | 0 / 1 | 17 / 0 | 1 / 0 | 1 / 0 |
+| All three replays | 946 / 0 | 0 / 3 | 159 / 0 | 1 / 2 | 144 / 0 |
+
+Crossbeam [ignores `use_while_exiting` on macOS](https://github.com/crossbeam-rs/crossbeam/blob/cc440fb2cd1425d2472016d69e8d1537a1fc8907/crossbeam-channel/tests/thread_locals.rs#L14-L16). With that test excluded, each selection matched the corresponding before or after column in the [Linux results](../benchmarks/public/ci-reference-tests.csv) by test identity. The [release comparison](../benchmarks/public/release-v0.2.0.json) includes the binary hashes, patch and index hashes, and missed failures.
+
+We also repeated the [synthetic `atomic_cell` experiment](#when-a-test-and-a-benchmark-have-the-same-name) with three CLI and wrapper combinations. In both compilation orders, v0.1.9 selected **0 of 20** and missed all ten failures. The v0.2.0 CLI with v0.1.9 records fell back to **all 20**. Upgrading both tools selected **exactly the ten failing tests**. The earlier CI comparison isolates a different change by holding the planner constant and using an intermediate wrapper that already traced macros.
+
+### Reproduction notes
+
+Use the [pinned workspaces and patches](../benchmarks/public/corpus.json), `nightly-2026-06-04` with rust-analyzer, and cargo-nextest 0.9.148. Install each release with its matching `pion-rustc`. Export `OLD` and `NEW` as the absolute installation directories.
+
+The v0.1.9 CLI reports misses as text. Save this script as an executable named `old-cli` for the [benchmark script](../scripts/pion-benchmark.py). It delegates JSON auditing to v0.2.0 and keeps planning and rendering on v0.1.9. We also checked the old plans with the original v0.1.9 text audit.
+
+```sh
+#!/bin/sh
+set -eu
+if [ "$2" = audit ]; then
+  exec "$NEW/cargo-pion" "$@"
+fi
+exec "$OLD/cargo-pion" "$@"
+```
+
+Run from a Pion checkout. Set `PROJECT` to `serde-json` or `crossbeam` and `WORKSPACE` to a clean disposable clone of that project. The script switches revisions and applies the regression patches.
+
+```bash
+out=$(mktemp -d)
+args=(--optional-path-edges --index-threads 2 --build-jobs 2 --test-threads 4)
+python3 scripts/pion-benchmark.py "$PROJECT" "$WORKSPACE" ./old-cli "$out/old" regressions \
+  --compiler-wrapper "$OLD/pion-rustc" "${args[@]}"
+python3 scripts/pion-benchmark.py "$PROJECT" "$WORKSPACE" "$NEW/cargo-pion" "$out/new" regressions \
+  --compiler-wrapper "$NEW/pion-rustc" --reuse-scip-from "$out/old" "${args[@]}"
+```
+
+For the separate synthetic experiment, run `target-order` on Crossbeam with the three CLI and wrapper pairs above. Use a fresh output directory for each pair and omit `--reuse-scip-from`.
+
 ## Cumulative history with the updated planner
 
 | Workspace | Ranges | Paths + downstream | SCIP | Compiler refs | Misses |

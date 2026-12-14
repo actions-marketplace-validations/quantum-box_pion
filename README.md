@@ -122,8 +122,9 @@ and cumulative diffs, regression detection, and index reuse. In three
 paths plus downstream crates selected **947 tests**, SCIP **159**, and
 compiler references **144**. All three methods caught the three failures.
 The [timings](docs/benchmarks.md#what-the-savings-cost) include planning
-costs, which can offset the time saved by running fewer tests. The selection
-fixes measured in those replays ship in v0.2.0.
+costs, which can offset the time saved by running fewer tests. The
+[v0.2.0 release binaries](docs/benchmarks.md#release-binaries-on-apple-silicon)
+also caught all three failures on Apple silicon.
 
 pion is early-stage. Keep a full-suite run in CI and use `cargo pion audit`
 to find failures the plan missed. [Audit a full run](docs/usage.md#checking-the-selection).

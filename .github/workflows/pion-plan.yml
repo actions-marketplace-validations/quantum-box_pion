@@ -137,7 +137,7 @@ jobs:
           lookup-only: ${{ github.event_name == 'push' }}
       - name: Install Pion
         if: github.event_name == 'pull_request' || steps.refs.outputs.cache-hit != 'true'
-        uses: quantum-box/pion@e10d2f9f57f11676f225d90390d82d3cf74b664c # v0.1.9
+        uses: quantum-box/pion@ecffa7483268ccc100df08377bf3a911d0acc197 # v0.2.0
         id: pion
         with:
           version: ${{ env.PION_VERSION }}

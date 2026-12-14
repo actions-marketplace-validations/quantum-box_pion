@@ -1,0 +1,289 @@
+{
+  "platform": "aarch64-apple-darwin",
+  "tag_ci": {
+    "workflow_run": "https://github.com/quantum-box/pion/actions/runs/49194078305",
+    "head": "ecffa7483268ccc100df08377bf3a911d0acc197",
+    "platform": "ubuntu-24.04 (x64)",
+    "test_csv_sha256": "94f6e9255ed719afcbbdfa970c9f160ef51f02b895b1a370164a8caf3f9054b5"
+  },
+  "toolchain": "nightly-2026-06-04",
+  "nextest": "0.9.148",
+  "releases": {
+    "v0.1.9": {
+      "release": "https://github.com/quantum-box/pion/releases/tag/v0.1.9",
+      "binary_sha256": {
+        "cargo-pion": "e3d9058c7f9d14cc9cb436cfbd8283a4866537ebfbf6153ebe273fe5293b002c",
+        "pion-rustc": "61caf21e7ce89792e269cc10c5229978e482ef99be2048bae889c04ea32da6c0"
+      }
+    },
+    "v0.2.0": {
+      "release": "https://github.com/quantum-box/pion/releases/tag/v0.2.0",
+      "binary_sha256": {
+        "cargo-pion": "7c4cba0fb18416a4bc74514337855addc63b2de165b6a155fe11e7995c3366a3",
+        "pion-rustc": "ef3524f47a8d0b0aabcd6fbf50ee9d18b47f2d90cf30f7c28f716fc00bb22586"
+      }
+    }
+  },
+  "excluded_by_upstream_on_macos": [
+    [
+      "crossbeam-channel::thread_locals",
+      "use_while_exiting"
+    ]
+  ],
+  "test_ids_sha256": "SHA-256 of compact UTF-8 JSON of sorted [nextest binary ID, test name] pairs",
+  "cases": [
+    {
+      "case": "crossbeam-guard-debug",
+      "head": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+      "features": [],
+      "source_patch_sha256": "c24bc68763c90ade406ad9b4f909a20978418977b8142e3b8ee7979e29ffb00b",
+      "scip_index_sha256": "bb598a177968b87acb54f83021116766c8f8efeb30eb8391cc11f13d3704781a",
+      "failures": [
+        [
+          "crossbeam-utils::sharded_lock",
+          "guard_debug"
+        ]
+      ],
+      "path_rules": {
+        "selected": 658,
+        "missed_failures": [],
+        "evidence": "full suite filtered by package",
+        "test_ids_sha256": "d0fc85673e8686ba060df778b47949134c13416041c10e3a572943bf2a7a6394"
+      },
+      "v0.1.9": {
+        "records": 58,
+        "scip": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "crossbeam-utils::sharded_lock",
+              "guard_debug"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "compiler_refs": {
+          "selected": 1,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d4f1282c40c54e192e098ea737d9156fa1cc93c9677dc9d0ccbe4f261f17ab3b"
+        }
+      },
+      "v0.2.0": {
+        "records": 62,
+        "scip": {
+          "selected": 17,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "870305396fecf095c4577a5d8b800dbc320df4ec5fc84f1db4f34a827525eccd"
+        },
+        "compiler_refs": {
+          "selected": 1,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "d4f1282c40c54e192e098ea737d9156fa1cc93c9677dc9d0ccbe4f261f17ab3b"
+        }
+      }
+    },
+    {
+      "case": "serde-json-f32-equality",
+      "head": "80a5406cceca26e72e94b150b2a22547230ac480",
+      "features": [],
+      "source_patch_sha256": "da81d9b50d0466a3bd179214feece03fb5d6718c6ef4d573eb1db4abf628b178",
+      "scip_index_sha256": "fa44e99fbad38e1eb200da4c32401849f0ad9fe4c095a5e5a2e362c90abb0038",
+      "failures": [
+        [
+          "serde_json::test",
+          "test_partialeq_f32_out_of_range"
+        ]
+      ],
+      "path_rules": {
+        "selected": 141,
+        "missed_failures": [],
+        "evidence": "executed",
+        "test_ids_sha256": "d713f5014c3c233e24a5474224ecd49c667c89b7731420ec7b2b1846a1d91d05"
+      },
+      "v0.1.9": {
+        "records": 10,
+        "scip": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "compiler_refs": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_partialeq_f32_out_of_range"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      },
+      "v0.2.0": {
+        "records": 10,
+        "scip": {
+          "selected": 66,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "5a63a8b4e340b85e9d26208987d2ca1103d1108d9d7e0170486d5e912a4e2551"
+        },
+        "compiler_refs": {
+          "selected": 26,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "7c0538dd5903f684c7d82461bdf1735d4803f03dad21fa83d2a98c9bd01be9ea"
+        }
+      }
+    },
+    {
+      "case": "serde-json-number-precision",
+      "head": "738afebc1a1b8d7cd9d4ce4a4696a89f9772816b",
+      "features": [
+        "serde_json/arbitrary_precision"
+      ],
+      "source_patch_sha256": "8e3a3558f9132f27ac592e9602163547bbd5dd38d625e6f6f443c6474a89afea",
+      "scip_index_sha256": "1a7412aaae118fc11dd8ea3507887b694fce47b9f318cbfb49b17837aebab019",
+      "failures": [
+        [
+          "serde_json::test",
+          "test_number_from_value_precision"
+        ]
+      ],
+      "path_rules": {
+        "selected": 147,
+        "missed_failures": [],
+        "evidence": "executed",
+        "test_ids_sha256": "3265142f7695247c68f8b29b85ab1c4231962b53e6dbf5e95b9b3fab03486ba0"
+      },
+      "v0.1.9": {
+        "records": 10,
+        "scip": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "compiler_refs": {
+          "selected": 0,
+          "missed_failures": [
+            [
+              "serde_json::test",
+              "test_number_from_value_precision"
+            ]
+          ],
+          "evidence": "empty selection",
+          "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      },
+      "v0.2.0": {
+        "records": 10,
+        "scip": {
+          "selected": 76,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "efeee82c29afcd8188dfd6c9eba7a67776ffa048b31de4cdea9ca9d501917688"
+        },
+        "compiler_refs": {
+          "selected": 117,
+          "missed_failures": [],
+          "evidence": "executed",
+          "test_ids_sha256": "b07b422d27adaa44b979586e24be7f38b5145caa54d6b4cf6ed44d4979456a5a"
+        }
+      }
+    }
+  ],
+  "synthetic_atomic_cell": {
+    "head": "cc440fb2cd1425d2472016d69e8d1537a1fc8907",
+    "source_patch_sha256": "32f2af3d0312f4d6e39b0e30c0b35243df8b702de51f961646d8e74a69d315e3",
+    "full": 20,
+    "test_ids_sha256": "dd12a407bce5216bafc8fdd437abb44d0db0bfcd6ebd91d4c820c120ffcb24cb",
+    "failures": [
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i128"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i16"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i32"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i64"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_i8"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u128"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u16"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u32"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u64"
+      ],
+      [
+        "crossbeam-utils::atomic_cell",
+        "arithmetic_u8"
+      ]
+    ],
+    "patch": "crossbeam-atomic-add.patch",
+    "orders": [
+      "test then benchmark",
+      "benchmark then test"
+    ],
+    "both_orders": [
+      {
+        "cli": "v0.1.9",
+        "wrapper": "v0.1.9",
+        "selected": 0,
+        "test_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "target_records": 1,
+        "missed_count": 10
+      },
+      {
+        "cli": "v0.2.0",
+        "wrapper": "v0.1.9",
+        "selected": 20,
+        "test_ids_sha256": "dd12a407bce5216bafc8fdd437abb44d0db0bfcd6ebd91d4c820c120ffcb24cb",
+        "target_records": 1,
+        "missed_count": 0
+      },
+      {
+        "cli": "v0.2.0",
+        "wrapper": "v0.2.0",
+        "selected": 10,
+        "test_ids_sha256": "36ee6716cee86c5baabffdd0329671a7238138cbd3edc75df42581800bbd7985",
+        "target_records": 2,
+        "missed_count": 0
+      }
+    ]
+  }
+}

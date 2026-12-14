@@ -83,10 +83,10 @@ jobs:
       - uses: ./
         id: pion
         with:
-          version: v0.1.2
+          version: v0.2.0
           rustc-nightly: nightly-2026-06-04
-      - run: cargo pion --version
-      - name: Record the fixture workspace with the installed wrapper
+      - run: test "$(cargo pion --version)" = "cargo-pion 0.2.0"
+      - name: Record the fixture and plan a change with the installed tools
         env:
           WRAPPER: ${{ steps.pion.outputs.pion-rustc }}
           PION_REFS_DIR: ${{ runner.temp }}/refs
@@ -98,9 +98,22 @@ jobs:
           # library of the nightly it was built for, and cannot start under
           # any other toolchain.
           RUSTC_WORKSPACE_WRAPPER="$WRAPPER" \
-            cargo +nightly-2026-06-04 check --all-targets --target-dir "$RUNNER_TEMP/fixture-target"
-          test -s "$PION_REFS_DIR/fx_core.test.json"
-          cargo pion plan --base HEAD --refs "$PION_REFS_DIR"
+            cargo +nightly-2026-06-04 check --locked --all-targets --target-dir "$RUNNER_TEMP/fixture-target"
+          shopt -s nullglob
+          core_records=("$PION_REFS_DIR"/fx_core-*.test.json)
+          failures=("$PION_REFS_DIR"/*.failed)
+          test "${#core_records[@]}" -eq 1
+          test -s "${core_records[0]}"
+          test "${#failures[@]}" -eq 0
+
+          # Edit the fixture after recording the base, just like a pull request.
+          sed -i 's/self\.age > LIMIT/self.age < LIMIT/' core/src/token.rs
+          cargo pion plan --base HEAD --refs "$PION_REFS_DIR" --refs-revision base --format json |
+            jq -e '
+              (.crates | keys) == ["fx-auth", "fx-core"] and
+              .crates["fx-core"].selection.tests == ["token::tests::token_roundtrip"] and
+              .crates["fx-auth"].selection.tests == ["tests::rejects_expired_token"]
+            '
 
   # The action as its Marketplace listing shows it: referenced by a release
   # tag, with no inputs. It has to install that very release.
@@ -108,12 +121,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: quantum-box/pion@v0.1.2
+      - uses: quantum-box/pion@v0.2.0
         id: pion
       - name: Check the installed version
         env:
           ASKED: ${{ steps.pion.outputs.version }}
         run: |
           set -euo pipefail
-          test "$ASKED" = "v0.1.2"
-          test "$(cargo pion --version)" = "cargo-pion 0.1.2"
+          test "$ASKED" = "v0.2.0"
+          test "$(cargo pion --version)" = "cargo-pion 0.2.0"
