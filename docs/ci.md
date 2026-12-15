@@ -118,17 +118,24 @@ One `key=value` line per output, each value on one line:
 
 | Output | Value |
 | --- | --- |
-| `any` | `true` when a test or scenario is selected |
+| `any` | `true` when a test, scenario, or verification check is selected |
 | `packages` | The selected crates, as a JSON array |
 | `filtersets` | Crate → the nextest filterset for that crate, as a JSON object |
 | `filterset` | One filterset for everything; empty when no test is selected |
 | `features` | The features the selected crates need, as a JSON array of `<crate>/<feature>`; pass them to `--features` |
 | `matrix` | `{"include":[{"package":…,"filterset":…,"features":[…]}]}` for `strategy.matrix` |
 | `scenarios` | The selected scenario files, as a JSON array |
+| `checks` | The selected verification check IDs, as a JSON array |
 | `uncovered` | Changed files no rule covers, as a JSON array |
 
-Guard the matrix job with the `packages` output. A scenario-only plan sets
-`any` to `true` and has no crate jobs.
+Guard the matrix job with the `packages` output. Plans with only scenarios
+or verification checks set `any` to `true` and have no crate jobs.
+
+Pass `--checks` in a custom planning step to select declared verification
+jobs. A job can test membership with
+`contains(fromJSON(needs.plan.outputs.checks), 'order-state-model')`.
+Use the [verification manifest](usage.md#select-verification-jobs) to
+declare the inputs and keep the verifier's invocation in the workflow.
 
 An existing job for a single crate can use an expression such as
 `contains(fromJSON(needs.plan.outputs.packages), 'auth')` to decide when to run.
@@ -138,6 +145,33 @@ An existing job for a single crate can use an expression such as
 The reusable workflow handles this automatically. In a custom workflow,
 omit `--refs` when the base has no compatible records and pion selects whole
 crates from the dependency graph.
+
+## Check changes to the dependency graph
+
+Build a report on the base revision with `cargo pion insights --scip
+target/pion/index.scip --format json`. Save it outside the checkout, then
+rebuild the index for the change with the same tooling and settings.
+The [quality review walkthrough](quality.md) explains the matching rules.
+
+```sh
+cargo pion insights --scip target/pion/index.scip \
+  --snapshot "$BASE_REPORT" --deny-new-cycles --deny-lost-tests \
+  --policy pion-policy.toml --deny-violations
+```
+
+Exit code 2 signals a finding after the report was produced. Inspect
+unmatched rule endpoints, skipped files and the number of matched functions
+when interpreting a clean result. Use a policy file from a trusted revision
+if changes to the rules require separate approval.
+
+Pion also checks its own standalone page. `cargo test --locked` builds an
+indexed fixture and asserts that the generated HTML includes the review
+controls and scripts. In the CI workflow, `PION_SPACE_SMOKE_HTML` tells
+that test to write a temporary copy with [browser checks](../tests/browser/space.js).
+Chrome opens it, searches for a function, follows a test path and a source
+link, returns to the review and exercises the evidence views. The workflow
+requires the success marker on the document element. Production pages
+contain no test driver.
 
 ## Keep running everything somewhere
 

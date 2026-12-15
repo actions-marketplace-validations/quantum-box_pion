@@ -3,43 +3,55 @@ use std::fs;
 use std::io::{BufWriter, Write};
 use std::process::Command;
 
+use crate::quality::{Options, Review};
 use camino::{Utf8Path, Utf8PathBuf};
-use pion::TestPlan;
 use pion::scip::{Document, Index};
-use serde::{Deserialize, Serialize};
+use pion::symbols::SelectionLevel;
+use pion::{PackageName, ReferenceGraph, RepoPath, TestPlan, WorkspaceGraph, git};
+use serde::Serialize;
 
-use crate::review::PlanReview;
+use crate::catalog::{Catalog, Package};
 
-type Failure = Box<dyn std::error::Error>;
+use crate::{cli::Failure, insights, review::PlanReview};
+
 type FileId = usize;
 type Location = (FileId, u32);
 type DependencyDelta = (String, String, usize);
 type Sources = BTreeMap<usize, BTreeMap<String, String>>;
 
-#[derive(Deserialize)]
-struct Metadata {
-    workspace_root: Utf8PathBuf,
-    workspace_members: BTreeSet<String>,
-    packages: Vec<Package>,
-}
-
-#[derive(Deserialize)]
-struct Package {
-    id: String,
-    name: String,
+#[derive(clap::Args)]
+pub(super) struct Args {
+    /// Path to the workspace Cargo.toml
+    #[arg(long, default_value = "Cargo.toml")]
     manifest_path: Utf8PathBuf,
-    dependencies: Vec<Dependency>,
-}
-
-#[derive(Deserialize)]
-struct Dependency {
-    kind: Option<String>,
-    path: Option<Utf8PathBuf>,
+    /// Standalone HTML file to write
+    #[arg(long, default_value = "target/pion/space.html")]
+    pub(super) output: Utf8PathBuf,
+    /// SCIP index of the same working tree, from cargo pion index
+    #[arg(long)]
+    scip: Option<Utf8PathBuf>,
+    /// Also embed untracked Rust files, respecting Git ignore rules
+    #[arg(long)]
+    include_untracked: bool,
+    /// SCIP index generated from HEAD with the same rust-analyzer version
+    #[arg(long, requires = "scip")]
+    base_scip: Option<Utf8PathBuf>,
+    /// Display a saved JSON test plan in the workspace map
+    #[arg(long)]
+    pub(super) plan: Option<Utf8PathBuf>,
+    /// Include API scenarios in the design review (repeatable)
+    #[arg(long = "scenarios", value_name = "DIR", requires = "scip")]
+    scenario_dirs: Vec<Utf8PathBuf>,
+    /// Inspect up to N recent non-merge commits touching Rust files (1-5000)
+    #[arg(long, value_name = "N", requires = "scip", value_parser = clap::value_parser!(u32).range(1..=5000))]
+    history: Option<u32>,
+    #[command(flatten)]
+    quality: Options,
 }
 
 #[derive(Serialize)]
 struct Node<'a> {
-    name: &'a str,
+    name: &'a PackageName,
     path: &'a Utf8Path,
     group: &'a str,
     position: [f64; 3],
@@ -51,6 +63,8 @@ struct Workspace<'a> {
     edges: Vec<(usize, usize, BTreeSet<&'a str>)>,
     changed_rust_paths: BTreeSet<String>,
     dependency_changes: Option<DependencyChanges>,
+    insights: Option<Review>,
+    repository_prefix: Utf8PathBuf,
 }
 
 #[derive(Serialize)]
@@ -69,65 +83,50 @@ struct References<'a> {
     dependency_symbols: BTreeMap<(FileId, FileId), BTreeSet<String>>,
 }
 
-pub fn write(
-    manifest: &Utf8Path,
-    output: &Utf8Path,
-    scip: Option<&Utf8Path>,
-    base_scip: Option<&Utf8Path>,
-    plan: Option<&TestPlan>,
-) -> Result<(), Failure> {
-    let metadata = Command::new("cargo")
-        .args([
-            "metadata",
-            "--no-deps",
-            "--format-version",
-            "1",
-            "--manifest-path",
-        ])
-        .arg(manifest)
-        .output()?;
-    if !metadata.status.success() {
-        return Err(format!(
-            "cargo metadata: {}",
-            String::from_utf8_lossy(&metadata.stderr)
-        )
-        .into());
+pub fn write(args: &Args, plan: Option<&TestPlan>) -> Result<(), Failure> {
+    if args.scip.is_none() && args.quality != Options::default() {
+        return Err("give --scip to include design review evidence".into());
     }
-    let mut metadata: Metadata = serde_json::from_slice(&metadata.stdout)?;
-    metadata
-        .packages
-        .retain(|package| metadata.workspace_members.contains(&package.id));
-    metadata
-        .packages
-        .sort_by(|a, b| (&a.name, &a.manifest_path).cmp(&(&b.name, &b.manifest_path)));
+    let manifest = &args.manifest_path;
+    let output = &args.output;
+    let metadata = Catalog::load(manifest)?;
     let root = &metadata.workspace_root;
-    let directories: BTreeMap<_, _> = metadata
-        .packages
-        .iter()
-        .enumerate()
-        .map(|(index, package)| {
-            (
-                package.manifest_path.parent().expect("absolute manifest"),
-                index,
-            )
-        })
-        .collect();
+    let directories = metadata.directories();
     let mut workspace = build_workspace(root, &metadata.packages, &directories)?;
+    if plan.is_some_and(|plan| !plan.checks.is_empty()) {
+        let repository = pion::git::repository_root(root)?.canonicalize_utf8()?;
+        workspace.repository_prefix = root.strip_prefix(repository)?.to_owned();
+    }
     workspace.changed_rust_paths = changed_rust_paths(root)?;
-    let sources = read_sources(root, &directories)?;
-    let references = if let Some(path) = scip {
-        index_references(
-            &Index::decode(&fs::read(path)?)?,
+    let untracked = if args.include_untracked {
+        rust_paths(root, &["--others", "--exclude-standard"])?
+    } else {
+        Vec::new()
+    };
+    let sources = read_sources(root, &directories, &untracked)?;
+    workspace.changed_rust_paths.extend(untracked);
+    let references = if let Some(path) = &args.scip {
+        let (references, symbols) = index_references(
+            &metadata.review_index(path)?,
             &workspace,
             &sources,
-            base_scip.is_some(),
-        )
+            args.base_scip.is_some(),
+        );
+        workspace.insights = Some(insights::analyze(
+            &symbols,
+            &metadata,
+            &args.scenario_dirs,
+            args.history,
+            &args.quality,
+            || Ok(WorkspaceGraph::load(manifest, root)?),
+        )?);
+        references
     } else {
         References::default()
     };
 
-    if let Some(base_scip) = base_scip {
-        let base_index = Index::decode(&fs::read(base_scip)?)?;
+    if let Some(base_scip) = &args.base_scip {
+        let base_index = metadata.review_index(base_scip)?;
         workspace.dependency_changes = Some(compare_dependencies(
             root,
             &workspace,
@@ -150,7 +149,8 @@ pub fn write(
     let (before_references, rest) = rest
         .split_once("__PION_REFERENCES__")
         .expect("reference marker");
-    let (before_plan, footer) = rest.split_once("__PION_PLAN__").expect("plan marker");
+    let (before_plan, rest) = rest.split_once("__PION_PLAN__").expect("plan marker");
+    let (before_review, footer) = rest.split_once("__PION_INSIGHTS__").expect("review marker");
     output.write_all(header.as_bytes())?;
     write_json(&mut output, &workspace)?;
     output.write_all(between.as_bytes())?;
@@ -159,6 +159,11 @@ pub fn write(
     write_json(&mut output, &references)?;
     output.write_all(before_plan.as_bytes())?;
     write_json(&mut output, &plan.map(PlanReview::new))?;
+    output.write_all(before_review.as_bytes())?;
+    output.write_all(b"<script>\n")?;
+    output.write_all(include_bytes!("space/quality.js"))?;
+    output.write_all(b"\n</script>\n")?;
+    output.write_all(include_bytes!("space/insights.html"))?;
     output.write_all(footer.as_bytes())?;
     output.flush()?;
     Ok(())
@@ -241,16 +246,13 @@ fn build_workspace<'a>(
         edges,
         changed_rust_paths: BTreeSet::new(),
         dependency_changes: None,
+        insights: None,
+        repository_prefix: Utf8PathBuf::new(),
     })
 }
 
 fn changed_rust_paths(root: &Utf8Path) -> Result<BTreeSet<String>, Failure> {
-    let has_head = Command::new("git")
-        .current_dir(root)
-        .args(["rev-parse", "--verify", "HEAD"])
-        .output()?
-        .status
-        .success();
+    let has_head = git::has_head(root)?;
     let mut diff = Command::new("git");
     diff.current_dir(root)
         .args(["diff", "--no-renames", "--name-only", "--relative", "-z"]);
@@ -265,19 +267,29 @@ fn changed_rust_paths(root: &Utf8Path) -> Result<BTreeSet<String>, Failure> {
         .collect())
 }
 
-fn read_sources(
-    root: &Utf8Path,
-    directories: &BTreeMap<&Utf8Path, usize>,
-) -> Result<Sources, Failure> {
+fn rust_paths(root: &Utf8Path, flags: &[&str]) -> Result<Vec<String>, Failure> {
     let paths = Command::new("git")
         .current_dir(root)
-        .args(["ls-files", "-z", "--", "*.rs"])
+        .args(["ls-files", "-z"])
+        .args(flags)
+        .args(["--", "*.rs"])
         .output()?;
     if !paths.status.success() {
         return Err(format!("git ls-files: {}", String::from_utf8_lossy(&paths.stderr)).into());
     }
+    Ok(std::str::from_utf8(&paths.stdout)?
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
+fn read_sources(
+    root: &Utf8Path,
+    directories: &BTreeMap<&Utf8Path, usize>,
+    untracked: &[String],
+) -> Result<Sources, Failure> {
     let mut sources = Sources::new();
-    for path in std::str::from_utf8(&paths.stdout)?.split_terminator('\0') {
+    for path in rust_paths(root, &[])?.iter().chain(untracked) {
         let path = root.join(path);
         let Some((directory, index)) = path
             .ancestors()
@@ -305,7 +317,7 @@ fn index_references<'a>(
     workspace: &Workspace<'_>,
     sources: &'a Sources,
     compare: bool,
-) -> References<'a> {
+) -> (References<'a>, ReferenceGraph) {
     let mut references = References::default();
     let mut paths = HashMap::new();
     for (&package, files) in sources {
@@ -328,8 +340,21 @@ fn index_references<'a>(
                 .map(|&id| (id, document))
         })
         .collect();
-    collect_references(documents, &mut references, true, compare);
-    references
+    collect_references(&documents, &mut references, true, compare);
+    let symbols = ReferenceGraph::from_documents(
+        documents.iter().filter_map(|&(id, document)| {
+            let path = RepoPath::parse(&document.relative_path).ok()?;
+            let (package, _) = references.files[id];
+            Some((document, path, workspace.nodes[package].name))
+        }),
+        SelectionLevel::All,
+        |path| {
+            let id = *paths.get(path.as_path())?;
+            let (package, file) = references.files[id];
+            sources.get(&package)?.get(file).cloned()
+        },
+    );
+    (references, symbols)
 }
 
 fn compare_dependencies(
@@ -355,7 +380,7 @@ fn compare_dependencies(
         .enumerate()
         .map(|(id, path)| (path.as_str(), id))
         .collect();
-    let documents = base_index
+    let documents: Vec<_> = base_index
         .documents
         .iter()
         .filter_map(|document| {
@@ -365,7 +390,7 @@ fn compare_dependencies(
         })
         .collect();
     let mut base = References::default();
-    collect_references(documents, &mut base, false, true);
+    collect_references(&documents, &mut base, false, true);
 
     let current_paths: Vec<_> = current
         .files
@@ -433,7 +458,7 @@ fn changed_dependencies(
 }
 
 fn collect_references(
-    documents: Vec<(FileId, &Document)>,
+    documents: &[(FileId, &Document)],
     references: &mut References<'_>,
     include_definitions: bool,
     compare: bool,
@@ -443,7 +468,7 @@ fn collect_references(
         .extend(documents.iter().map(|(file, _)| *file));
     let mut definitions = HashMap::<&str, BTreeSet<Location>>::new();
     let mut targets = HashMap::<&str, BTreeSet<Location>>::new();
-    for &(file, document) in &documents {
+    for &(file, document) in documents {
         for occurrence in &document.occurrences {
             if occurrence.is_definition && !occurrence.symbol.starts_with("local ") {
                 definitions
@@ -453,7 +478,7 @@ fn collect_references(
             }
         }
     }
-    for (file, document) in documents {
+    for &(file, document) in documents {
         for occurrence in &document.occurrences {
             if !occurrence.is_definition && definitions.contains_key(occurrence.symbol.as_str()) {
                 targets

@@ -9,6 +9,7 @@
 //! ```
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -31,14 +32,15 @@ fn root() -> Utf8PathBuf {
 }
 
 /// The fixture's index, built once per test run.
-fn index() -> &'static Index {
-    static INDEX: OnceLock<Index> = OnceLock::new();
-    INDEX.get_or_init(|| {
+fn index_file() -> &'static Path {
+    static FILE: OnceLock<PathBuf> = OnceLock::new();
+    FILE.get_or_init(|| {
         // nextest starts a separate process for each test. Shadow CI can
         // provide a read-only index of this checkout's fixture to all of them.
         if let Some(index) = std::env::var_os("PION_NARROWING_FIXTURE_INDEX") {
-            return Index::decode(&std::fs::read(index).expect("fixture index is readable"))
-                .expect("valid fixture index");
+            return PathBuf::from(index)
+                .canonicalize()
+                .expect("fixture index is readable");
         }
         let output = Utf8Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture.scip");
         let status = Command::new("rust-analyzer")
@@ -49,7 +51,15 @@ fn index() -> &'static Index {
             .status()
             .expect("rust-analyzer is installed (rustup component add rust-analyzer)");
         assert!(status.success(), "rust-analyzer scip failed");
-        Index::decode(&std::fs::read(&output).expect("index was written")).expect("valid index")
+        output.into_std_path_buf()
+    })
+}
+
+fn index() -> &'static Index {
+    static INDEX: OnceLock<Index> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        Index::decode(&std::fs::read(index_file()).expect("index was written"))
+            .expect("valid index")
     })
 }
 
@@ -174,6 +184,605 @@ fn a_method_body_selects_the_tests_and_scenarios_that_call_it() {
         ]
     );
     assert_eq!(scenarios(&plan), ["sign_in.yaml"]);
+}
+
+#[test]
+fn insights_trace_checks_for_unchanged_code_across_crates_and_trait_dispatch() {
+    let fixture = Fixture::load();
+    let report = fixture.symbols.insights(&fixture.scenarios);
+    let function = |suffix: &str| {
+        let mut matches = report
+            .functions
+            .iter()
+            .map(|&index| &report.symbols[index])
+            .filter(|symbol| symbol.name.ends_with(suffix));
+        let item = matches.next().expect("indexed function");
+        assert!(matches.next().is_none());
+        item
+    };
+    let token = function("Token::is_expired()");
+    let test = &report.symbols[token.next_test.unwrap()];
+    assert_eq!(
+        test.test.as_deref(),
+        Some("fx-core::token::tests::token_roundtrip")
+    );
+    let execute = &report.symbols[token.next_scenario.unwrap()];
+    assert!(execute.name.ends_with("execute()"));
+    let handler = &report.symbols[execute.next_scenario.unwrap()];
+    assert!(handler.name.ends_with("sign_in_handler()"));
+    assert_eq!(
+        handler.scenario,
+        Some(path("api/tests/scenarios/sign_in.yaml"))
+    );
+    let implementation = function("<MemoryRepository as UserRepository>::find()");
+    assert!(
+        report.symbols[implementation.next_test.unwrap()]
+            .name
+            .ends_with("UserRepository::find()")
+    );
+    let health = function("health_handler()");
+    assert!(health.has_check_path());
+    assert!(health.next_test.is_none());
+    assert_eq!(
+        health.scenario,
+        Some(path("api/tests/scenarios/sign_up.yaml"))
+    );
+    assert!(!function("::auth()").has_check_path());
+    assert!(
+        report
+            .functions
+            .iter()
+            .all(|&index| report.symbols[index].test.is_none())
+    );
+    assert!(report.cycles.is_empty());
+    assert!(report.history.is_none());
+}
+
+// Exercise the analysis commands on real code, including the common case
+// where a boundary mistake survives even though a test calls the function.
+fn review_evidence(dir: &Utf8Path) {
+    use serde_json::Value;
+    use std::fs;
+
+    let invoke = |action: &str, args: &[&str], code: i32| {
+        let output = Command::new(env!("CARGO_BIN_EXE_cargo-pion"))
+            .current_dir(dir)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .args(["pion", action, "--include-untracked", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{action}: {} {}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let lib = dir.join("core/src/lib.rs");
+    let original = fs::read_to_string(&lib).unwrap()
+        + r#"
+pub const SCREEN:&str=include_str!("review.html");
+#[test]
+fn screen_is_embedded(){assert!(SCREEN.contains("review"));}
+"#;
+    fs::write(&lib, &original).unwrap();
+    fs::write(dir.join("core/src/review.html"), "<dialog>review</dialog>").unwrap();
+    let token = dir.join("core/src/token.rs");
+    let before = fs::read_to_string(&token).unwrap();
+    let preview = invoke("mutate", &["core/src/token.rs:9"], 0);
+    assert!(preview["baseline_tests"].is_null());
+    assert_eq!(preview["mutations"][0]["outcome"], "listed");
+
+    let report = invoke(
+        "mutate",
+        &[
+            "--execute",
+            "--deny-survivors",
+            "core/src/lib.rs",
+            "core/src/token.rs",
+        ],
+        2,
+    );
+    assert_eq!(report["baseline_tests"], 7);
+    let edits = report["mutations"].as_array().unwrap();
+    assert_eq!(edits.len(), 2);
+    assert_eq!(edits[0]["outcome"], "killed");
+    assert!(
+        edits[0]["failed_tests"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("screen_is_embedded")
+    );
+    assert_eq!(edits[1]["original"], ">");
+    assert_eq!(edits[1]["replacement"], ">=");
+    assert_eq!(edits[1]["outcome"], "survived");
+    fs::write(dir.join("mutations.json"), report.to_string()).unwrap();
+    let trace = invoke("trace", &[], 0);
+    assert_eq!(trace["baseline_tests"], 7);
+    assert!(!trace["calls"].as_array().unwrap().is_empty());
+    fs::write(dir.join("trace.json"), trace.to_string()).unwrap();
+    assert_eq!(fs::read_to_string(&lib).unwrap(), original);
+    assert_eq!(fs::read_to_string(&token).unwrap(), before);
+    assert!(!dir.join("Cargo.lock").exists());
+
+    fs::write(
+        dir.join("policy.toml"),
+        r#"
+[[rules]]
+id="token-to-root"
+from="core/src/token.rs"
+deny="core/src/lib.rs"
+indirect=true
+"#,
+    )
+    .unwrap();
+    fs::write(dir.join("checks.toml"),r#"
+[[checks]]
+id="expiry-boundary"
+invariant="An age equal to the limit remains valid. </script>"
+inputs=[{kind="implementation",path="core/src/token.rs",symbol="fx-core::token::Token::is_expired()"}]
+"#).unwrap();
+    fs::write(
+        dir.join("results.json"),
+        r#"{"revision":"example","checks":{"expiry-boundary":"inconclusive"}}"#,
+    )
+    .unwrap();
+}
+
+fn assert_review_evidence(report: &serde_json::Value) {
+    let q = &report["quality"];
+    let id = report["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|s| s["name"] == "fx-core::token::Token::is_expired()")
+        .unwrap();
+    let test = report["symbols"][id]["next_test"].as_u64().unwrap();
+    assert_eq!(q["mutations"]["mutations"][1]["function"], id);
+    assert_eq!(q["candidates"][0]["function"], id);
+    assert_eq!(q["candidates"][0]["reasons"][0]["kind"], "survived");
+    assert_eq!(q["trace"]["nodes"][id.to_string()]["hits"], 1);
+    assert_eq!(q["trace"]["nodes"][id.to_string()]["tests"][0], test);
+    for kind in ["single_tests", "observed_single_tests"] {
+        let entries = q[kind].as_array().unwrap();
+        assert!(entries.iter().any(|entry| {
+            entry["test"] == test
+                && entry["functions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|i| *i == id)
+        }));
+    }
+    assert!(
+        q["trace"]["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|link| link["callee"] == id
+                && link["caller"] == test
+                && link["static_reference"] == true
+                && link["hits"] == 1)
+    );
+    assert_eq!(
+        q["functions"][id.to_string()]["test_witnesses"],
+        serde_json::json!([test])
+    );
+    assert_eq!(q["rules"][0]["violations"], 1);
+    assert_eq!(q["checks"][0]["result"]["outcome"], "inconclusive");
+    assert_eq!(
+        q["checks"][0]["inputs"][0]["functions"],
+        serde_json::json!([id])
+    );
+    assert_eq!(q["timeline"].as_array().unwrap().len(), 2);
+    assert!(
+        q["timeline"][1]["delta"]["added_edges"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(q["inputs"][0]["target"], "core/src/review.html");
+}
+
+// The review tests use separate, disposable Git roots even when nested in
+// another Cargo test run. The index is immutable and shared between cases.
+struct ReviewCheckout(Utf8PathBuf);
+
+impl ReviewCheckout {
+    fn command(&self, name: &str) -> Command {
+        let mut cmd = Command::new(name);
+        cmd.current_dir(&self.0)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_WORK_TREE");
+        cmd
+    }
+
+    fn new(case: &str) -> Self {
+        use std::fs;
+        // Use a subset of the fixture to check that other documents in
+        // the same index cannot create edges or test paths in this workspace.
+        let path = Utf8Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("space-{case}-{}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let dir = Self(path);
+        assert!(
+            dir.command("git")
+                .args(["init", "-q", "--template="])
+                .status()
+                .unwrap()
+                .success()
+        );
+        fs::create_dir_all(dir.0.join("core/scenarios")).unwrap();
+        fs::write(
+            dir.0.join("Cargo.toml"),
+            "[workspace]\nmembers = ['core', 'tools']\nresolver = '3'\n",
+        )
+        .unwrap();
+        for file in [
+            "core/Cargo.toml",
+            "core/src/lib.rs",
+            "core/src/token.rs",
+            "core/src/config.rs",
+            "tools/Cargo.toml",
+            "tools/src/lib.rs",
+            "tools/tests/test.rs",
+        ] {
+            fs::create_dir_all(dir.0.join(file).parent().unwrap()).unwrap();
+            fs::copy(root().join(file), dir.0.join(file)).unwrap();
+        }
+        fs::write(dir.0.join(".gitignore"), "ignored.rs\n/target/\n").unwrap();
+        dir
+    }
+}
+
+impl Drop for ReviewCheckout {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn file_graph_diff_reach_and_line_impact_agree_on_a_new_module() {
+    let repo = ReviewCheckout::new("diff");
+    let git = |args: &[&str]| {
+        let result = repo.command("git").args(args).output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    };
+    // HEAD contains the previous subset. The index is deliberately a
+    // superset, so the comparison must respect HEAD's actual file list.
+    // Include the lockfile so metadata lookup introduces no global change.
+    assert!(
+        repo.command("cargo")
+            .args(["generate-lockfile", "--offline"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    git(&[
+        "add",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".gitignore",
+        "core/Cargo.toml",
+        "core/src/lib.rs",
+        "core/src/config.rs",
+        "tools",
+    ]);
+    git(&[
+        "-c",
+        "user.name=Pion",
+        "-c",
+        "user.email=pion@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "Before the token module",
+    ]);
+    let cli = |args: &[&str]| {
+        let result = repo
+            .command(env!("CARGO_BIN_EXE_cargo-pion"))
+            .arg("pion")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        String::from_utf8(result.stdout).unwrap()
+    };
+    let reach = cli(&[
+        "reach",
+        "--base",
+        "HEAD",
+        "--package",
+        "fx-core",
+        "--package",
+        "fx-tools",
+    ]);
+    assert!(
+        reach.contains("fx-core: reached")
+            && reach.contains("changed in fx-core: core/src/token.rs"),
+        "{reach}"
+    );
+    assert!(reach.contains("fx-tools: not reached"), "{reach}");
+    let index = index_file().to_str().unwrap();
+    // The untracked file is in the index but has no Git diff hunks. A
+    // plan must stay conservative and explain both prerequisites.
+    let plan = cli(&["plan", "--base", "HEAD", "--scip", index]);
+    assert!(
+        plan.contains("fx-core (all tests)")
+            && plan.contains("could not match the Git line diff to the index: core/src/token.rs"),
+        "{plan}"
+    );
+    let output = cli(&["impact", "--scip", index, "core/src/token.rs:9"]);
+    let impact: serde_json::Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(impact["tests"], 1, "{impact}");
+    assert_eq!(impact["whole_crates"], 0);
+    assert!(
+        impact["definition"]
+            .as_str()
+            .unwrap()
+            .contains("is_expired")
+    );
+    cli(&[
+        "space",
+        "--scip",
+        index,
+        "--base-scip",
+        index,
+        "--include-untracked",
+        "--output",
+        "target/comparison.html",
+    ]);
+    let html = std::fs::read_to_string(repo.0.join("target/comparison.html")).unwrap();
+    let workspace = embedded(&html, "workspace");
+    let delta = &workspace["dependency_changes"];
+    assert_eq!(delta["removed"], serde_json::json!([]));
+    assert!(
+        delta["added"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e[0] == "core/src/token.rs"
+                && e[1] == "core/src/lib.rs"
+                && e[2].as_u64().unwrap() > 0),
+        "{delta}"
+    );
+}
+
+fn embedded(html: &str, id: &str) -> serde_json::Value {
+    let start = format!(r#"<script id="{id}" type="application/json">"#);
+    let field = html
+        .split_once(&start)
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    serde_json::from_str(field).unwrap()
+}
+
+#[test]
+fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage() {
+    use serde_json::{Value, json};
+    use std::fs;
+    let repo = ReviewCheckout::new("review");
+    let dir = repo.0.clone();
+    let command = |name: &str| repo.command(name);
+    fs::write(dir.join("core/src/ignored.rs"), "// excluded source").unwrap();
+    fs::write(dir.join("core/src/new.rs"), "// new </script> source").unwrap();
+    fs::write(
+        dir.join("core/scenarios/unknown.yaml"),
+        "- request:\n    method: POST\n    url: /unknown\n",
+    )
+    .unwrap();
+
+    review_evidence(&dir);
+    let baseline = command(env!("CARGO_BIN_EXE_cargo-pion"))
+        .args(["pion", "insights", "--scip"])
+        .arg(index_file())
+        .args(["--format", "json", "--label", "before"])
+        .output()
+        .unwrap();
+    assert!(
+        baseline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&baseline.stderr)
+    );
+    fs::write(dir.join("before.json"), baseline.stdout).unwrap();
+    let pion = |action: &str| {
+        let mut cmd = command(env!("CARGO_BIN_EXE_cargo-pion"));
+        cmd.args(["pion", action, "--scip"])
+            .arg(index_file())
+            .args([
+                "--history",
+                "10",
+                "--scenarios",
+                "core/scenarios",
+                "--policy",
+                "policy.toml",
+                "--checks",
+                "checks.toml",
+                "--check-results",
+                "results.json",
+                "--trace",
+                "trace.json",
+                "--mutations",
+                "mutations.json",
+                "--snapshot",
+                "before.json",
+                "--label",
+                "after",
+            ]);
+        cmd
+    };
+    let output = pion("insights")
+        .args(["--format", "json", "--scenarios", "core/scenarios"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_review_evidence(&report);
+    assert_eq!(report["files"].as_array().unwrap().len(), 5);
+    assert_eq!(report["history"]["inspected"], 0);
+    assert_eq!(report["scenarios"], 1);
+    assert_eq!(report["scenario_diagnostics"][0]["reason"], "no_handler");
+    assert_eq!(report["untraced_scenarios"], 1);
+    let symbols = report["symbols"].as_array().unwrap();
+    assert!(
+        symbols
+            .iter()
+            .all(|s| s["scenario"].is_null() && s["next_scenario"].is_null())
+    );
+    // This path depends on reading the source as well as the SCIP index.
+    // Both the command and Space must recognize the same receiver type.
+    let equality = symbols
+        .iter()
+        .find(|s| s["name"] == "fx-tools::equality!")
+        .unwrap();
+    let receiver = &symbols[equality["next_test"].as_u64().unwrap() as usize];
+    assert_eq!(receiver["name"], "fx-tools::Size");
+    let test = &symbols[receiver["next_test"].as_u64().unwrap() as usize];
+    assert_eq!(test["test"], "fx-tools::compares_sizes");
+    // Check the default text report too. JSON can remain correct even
+    // when a section disappears from the user-facing review.
+    let output = pion("insights").args(["--limit", "2"]).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    for evidence in [
+        "Refactoring candidates",
+        "is_expired",
+        "Only one reachable Rust test",
+        "Only one observed Rust test",
+        "core/src/review.html",
+        "token-to-root",
+        "violations: 1",
+        "> -> >=  Survived",
+        "expiry-boundary",
+        "Inconclusive @ example",
+        "Runtime sample (7 tests",
+        "Dependency history",
+        "before  ",
+        "after  ",
+    ] {
+        assert!(text.contains(evidence), "missing {evidence:?} in {text}");
+    }
+
+    let mut space = pion("space");
+    space.args(["--output", "space.html"]);
+    assert!(space.status().unwrap().success());
+    assert!(
+        !fs::read_to_string(dir.join("space.html"))
+            .unwrap()
+            .contains("new.rs")
+    );
+    assert!(space.arg("--include-untracked").status().unwrap().success());
+    let html = fs::read_to_string(dir.join("space.html")).unwrap();
+    // Embedded JSON can be correct even when the entire interactive review
+    // was lost. Check the generated markup, including the trigger and body.
+    assert!(html.contains(r#"id="browse-insights""#));
+    let (_, review) = html
+        .split_once(r#"<dialog id="insights""#)
+        .expect("the design review dialog must ship with the map");
+    let (body, script) = review.split_once("</dialog>").expect("complete dialog");
+    for control in [
+        "insights-title",
+        "insights-query",
+        "insights-list",
+        "insights-detail",
+    ] {
+        assert!(body.contains(&format!(r#"id="{control}""#)), "{control}");
+    }
+    assert!(
+        html.contains("function pionQuality("),
+        "review scripts must be embedded"
+    );
+    for view in [
+        "files",
+        "cycles",
+        "functions",
+        "pairs",
+        "candidates",
+        "singles",
+        "inputs",
+        "timeline",
+        "rules",
+        "mutations",
+        "trace",
+        "checks",
+    ] {
+        assert!(body.contains(&format!(r#"data-view="{view}""#)), "{view}");
+    }
+    assert!(script.contains("<script>") && script.contains("browse-insights"));
+    if let Some(output) = std::env::var_os("PION_SPACE_SMOKE_HTML") {
+        let (page, end) = html.rsplit_once("</body>").expect("HTML body");
+        let probe = include_str!("browser/space.js");
+        fs::write(
+            output,
+            format!("{page}<script>{probe}</script></body>{end}"),
+        )
+        .unwrap();
+    }
+    let workspace = embedded(&html, "workspace");
+    assert_eq!(workspace["insights"], report);
+    assert_eq!(workspace["changed_rust_paths"].as_array().unwrap().len(), 6);
+    let sources = embedded(&html, "source-snapshot");
+    assert_eq!(sources["0"]["src/new.rs"], json!("// new </script> source"));
+    assert!(sources["0"].get("src/ignored.rs").is_none());
+
+    // Stale execution results remain visible as diagnostics. They must not
+    // be attributed to a definition with the same name and a different body.
+    let token = dir.join("core/src/token.rs");
+    fs::write(
+        &token,
+        fs::read_to_string(&token)
+            .unwrap()
+            .replace("self.age > LIMIT", "self.age >= LIMIT"),
+    )
+    .unwrap();
+    let stale = pion("insights")
+        .args(["--deny-violations", "--format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        stale.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&stale.stderr)
+    );
+    let stale: Value = serde_json::from_slice(&stale.stdout).unwrap();
+    let quality = &stale["quality"];
+    assert_eq!(quality["trace"]["stale"], json!(["core/src/token.rs"]));
+    assert_eq!(quality["mutations"]["mutations"][1]["current"], false);
+    assert!(quality["mutations"]["mutations"][1]["function"].is_null());
+    assert!(!quality["candidates"].as_array().unwrap().iter().any(|c| {
+        c["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["kind"] == "survived")
+    }));
 }
 
 #[test]

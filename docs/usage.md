@@ -314,6 +314,53 @@ registration. The job summary shows a sample of the details. Save
 `--deny-uncovered` exits with status 2 when a changed file is covered by no
 rule, for callers that gate a deployment on the plan.
 
+## Select verification jobs
+
+Pass `--checks` with a TOML manifest to plan formal verification, model
+checking, or other jobs that have declared inputs. Each path is relative to
+the Git repository root. Files and directories are supported, with a
+directory covering its descendants.
+
+```toml
+[[checks]]
+id = "order-state-model"
+invariant = "A shipped order cannot be cancelled."
+inputs = [
+  { kind = "implementation", path = "crates/orders/src/transition.rs", symbol = "orders::transition::cancel()" },
+  { kind = "specification", path = "docs/specs/order-state.md" },
+  { kind = "model", path = "formal/order-state/" },
+  { kind = "build", path = "ci/check-order-state.sh" },
+]
+```
+
+```sh
+cargo pion plan --base "$BASE_SHA" --checks pion-checks.toml --format json > plan.json
+cargo pion render --plan plan.json --format github-output
+cargo pion render --plan plan.json --format github-summary
+cargo pion space --plan plan.json
+```
+
+The saved plan records each job's selection, declared inputs, and the paths
+that explain the decision. The `checks` GitHub Actions output lists the
+selected IDs. Pion Space shows the same decisions and links declared Rust
+files to their source when the workspace map includes them.
+
+A changed declared path selects its job. Missing or untracked inputs and
+jobs with no declared inputs are selected with a reason. Changes to the
+manifest, workspace-wide build inputs, and paths left uncovered by either
+the test plan or the manifest select every registered check. Declare files
+that affect the verifier, including its invocation and build configuration.
+
+When planning for an explicit `--head`, check out that revision for Cargo
+metadata. Pion reads in-repository manifests and checks declared path
+availability in that commit. A manifest passed from outside the repository
+is read from disk.
+
+The optional `invariant` describes the property being checked. A `symbol`
+on an implementation input links it to a unique indexed function in the
+review. Selection still covers the entire path. See
+[verification evidence](quality.md#link-a-property-to-its-verification).
+
 ## Explore a workspace in 3D
 
 Run this from a Git checkout of a Rust workspace.
@@ -350,8 +397,95 @@ then choose the change review view in the map.
 
 Without an index, declaration references are same-name candidates within the
 crate. The HTML embeds the contents of Git-tracked Rust files from the working
-tree. It loads offline and contains source code, so share it only with people
-who can access that code.
+tree. Add `--include-untracked` to include new Rust files allowed by Git's
+ignore rules. The page loads offline and contains source code, so share it
+only with people who can access that code.
+
+## Review dependencies and tests
+
+Use a [source build](#from-source) and a fresh index of the same workspace.
+`insights` examines indexed code even when the working tree is clean. It
+doesn't run tests or change the plan.
+
+```bash
+cargo pion index
+cargo pion insights --scip target/pion/index.scip
+cargo pion space --scip target/pion/index.scip --history 100
+```
+
+Open **設計レビュー** in `target/pion/space.html`. Search by path or function,
+or narrow the list to changed files. In the source panel, select an
+underlined declaration line number to review its impact. Follow a source
+link and choose **設計レビューに戻る** to resume the review.
+
+| View | How to use it |
+| --- | --- |
+| 参照の集中 | Start with a file that many other files reference. Follow incoming or outgoing links, compare it with a second file, open the 3D neighborhood, or inspect its functions. The index filter lists files with unknown references. |
+| 循環参照 | Each group contains mutually reachable files. Follow one loop from each use to its definition. Try removing all references in one direction between two files. If another loop remains, the page shows it. Undo any step without editing the source. |
+| 外部入力 | Inspect embedded resources, SQL files, environment keys, file reads and references to Cargo binaries. Check the source of unresolved paths. |
+| 同時変更 | Look for files that change together. Inspect indirect references and common dependencies, then use `git show` on the example commits to check for a shared requirement or repeated edits. |
+| 時系列 | Pass saved reports with `--snapshot`. Compare adjacent graphs and move the center of the diagram by choosing a file. |
+| 依存ルール | Use `--policy` to find prohibited direct or indirect dependencies and follow the path to source. |
+| 改善候補 | Review the reasons for each suggestion, including branches, incoming references, changes and surviving mutations. |
+| テスト経路 | Explore affected functions and paths to Rust tests and supplied API scenarios. Inspect runtime evidence for the same function. |
+| 唯一のテスト | Simulate dropping a test. Inspect functions with one static Rust test path, one observed test, or both. Check for other evidence before deleting a test. |
+| 変異テスト | Load `--mutations` to see each edit and which tests detected it. Investigate edits that passed. |
+| 実行トレース | Load `--trace` to compare observed calls and CLI launches with static references. |
+| 仕様と検証 | Use `--checks` to review properties, inputs and linked functions. Add `--check-results` for external outcomes. |
+
+The [quality review walkthrough](quality.md) includes commands for the
+optional inputs. Without them, the corresponding view explains how to
+collect the evidence.
+
+Under **2ファイル間の経路を調べる**, select a second file to see the shortest
+reference path in each direction and the files both reference directly.
+Expand an indirect path to see the evidence for each step. A file can use
+one item and define another, so the steps may involve unrelated functions.
+The same comparison opens automatically for a pair in **同時変更**.
+
+File edges point from a referencing file to the file defining the item.
+Open **参照例** on an incoming or outgoing link to see the first use, its
+source line, and the definition. Multiple uses count once per direction.
+Each entry in `files[].dependencies` retains the same example in JSON.
+The review uses references inside
+indexed definitions, excluding same-file edges, external definitions, and
+ambiguous targets. The broader Space neighborhood can include imports too.
+Paths to tests run the other way, from an item toward its dependents, and
+can include inferred trait dispatch. Rebuild the index after edits. An
+absent path can reflect missing data or dynamic behavior. A path alone
+doesn't establish execution or assertion coverage.
+
+Add `--scenarios path/to/scenarios` to either command, repeating it for
+multiple directories inside the workspace. Overlapping directories count
+each scenario once. Only resolved handlers lead to scenario paths. Expand
+the warnings under the review title to see unresolved requests and source
+locations for ambiguous symbols. The CLI also accepts
+[compiler records](#references-from-the-compiler).
+
+```bash
+cargo pion insights --refs target/pion/refs --scenarios api/tests/scenarios --format json
+cargo pion insights --scip target/pion/index.scip --deny-cycles
+```
+
+`--deny-cycles` returns exit code 2 after printing a report with one or more
+cycles. By default findings return 0. Check the indexed files and any
+warnings about missing compiler records before relying on this in CI.
+`--limit` controls rows per text section (default 10). JSON includes all
+rows, including `ambiguous_symbols` and `scenario_diagnostics`. Policy
+examples are capped at 100 per rule. The counts include every violation.
+Indexed paths are
+workspace-relative and lines start at 1. Each entry in
+`functions` indexes `symbols` from 0. Follow `next_test` or `next_scenario`
+until a `test` or `scenario` is present. Generated intermediate symbols may
+have no source location.
+
+`--history N` reads up to N recent non-merge commits touching Rust files in
+this workspace (1–5000). Commits touching more than 30 Rust files are
+excluded from all counts. The report pairs current indexed paths that
+changed together at least three times. If two files changed together in
+three of the four commits touching either, the score is 75%. Shallow
+checkouts limit the sample and renames start a new path history. This
+signal never adds an edge or selects a test.
 
 ## How a change spreads
 
@@ -393,7 +527,7 @@ a changed definition is affected, and so on, until it reaches test functions.
 | A local `macro_rules!` invocation writes a trait implementation | When all arms name the same literal receiver, the macro and indexed callbacks in its arguments can affect users of that type |
 | A `Debug::fmt` or `Display::fmt` implementation changes | If SCIP identifies the core formatting trait, Pion includes users of the receiver type to cover implicit formatting calls |
 | A changed line is outside every definition (an import, an attribute, an `impl` header, a macro call) | The crate runs all its tests, and so do its dependents |
-| The file is not in the index (new, deleted, not compiled) | Same |
+| A file is missing from the index or has no matching Git line diff, as with an untracked file | Same |
 | An item is defined inside a function body (a mock in a test) | It belongs to that function: it cannot be named from outside |
 | A blank line or comment is added between items | Ignored |
 

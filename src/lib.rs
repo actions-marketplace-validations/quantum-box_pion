@@ -13,6 +13,7 @@
 
 pub mod audit;
 pub mod change;
+pub mod checks;
 pub mod git;
 pub mod lockfile;
 pub mod manifest;

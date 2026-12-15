@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::{ImplItem, Item, Type, UseTree};
 
-use super::{Position, Range, ReferenceSyntax, position, range};
+use super::spans::{position, range};
+use crate::scip::{Position, Range};
 
 pub(crate) struct FormatImpl {
     pub method: Position,
@@ -28,7 +29,11 @@ fn invocation(mac: &syn::Macro) -> Range {
     )
 }
 
-pub(super) fn collect(items: &[Item], syntax: &mut ReferenceSyntax) {
+pub(super) fn collect(
+    items: &[Item],
+    macro_impls: &mut Vec<MacroImpl>,
+    format_impls: &mut Vec<FormatImpl>,
+) {
     let mut types = BTreeMap::new();
     for item in items {
         match item {
@@ -46,7 +51,7 @@ pub(super) fn collect(items: &[Item], syntax: &mut ReferenceSyntax) {
         match item {
             Item::Mod(module) => {
                 if let Some((_, nested)) = &module.content {
-                    collect(nested, syntax);
+                    collect(nested, macro_impls, format_impls);
                 }
             }
             Item::Impl(implementation) => {
@@ -61,7 +66,7 @@ pub(super) fn collect(items: &[Item], syntax: &mut ReferenceSyntax) {
                 let receiver = position(name.ident.span().start());
                 for member in &implementation.items {
                     if let ImplItem::Macro(call) = member {
-                        syntax.macro_impls.push(MacroImpl {
+                        macro_impls.push(MacroImpl {
                             invocation: invocation(&call.mac),
                             receiver,
                             definition: None,
@@ -71,7 +76,7 @@ pub(super) fn collect(items: &[Item], syntax: &mut ReferenceSyntax) {
                         && let Some((_, path, _)) = &implementation.trait_
                         && let Some(trait_name) = path.segments.last()
                     {
-                        syntax.format_impls.push(FormatImpl {
+                        format_impls.push(FormatImpl {
                             method: position(method.sig.ident.span().start()),
                             trait_name: position(trait_name.ident.span().start()),
                             receiver,
@@ -119,7 +124,7 @@ pub(super) fn collect(items: &[Item], syntax: &mut ReferenceSyntax) {
                 };
                 for target in targets {
                     if let Some(&receiver) = types.get(target) {
-                        syntax.macro_impls.push(MacroImpl {
+                        macro_impls.push(MacroImpl {
                             invocation: invocation(&item.mac),
                             receiver,
                             definition: Some(*definition),

@@ -1,0 +1,99 @@
+// Compiled only in a disposable copy. Keep one table per thread. A frame is
+// the nearest instrumented caller, even across skipped/generic library code.
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::io::Write;
+
+#[derive(Default)]
+struct Recorder {
+    stack: Vec<(usize, usize)>,
+    calls: BTreeMap<(usize, usize, usize, bool), u64>,
+}
+
+std::thread_local! {
+    static RECORDER: RefCell<Recorder> = RefCell::new(Recorder::default());
+}
+
+pub struct Frame(bool);
+
+// Attach two numeric IDs just to the Cargo test binary being launched.
+// Never change the parent environment or log arguments or program paths.
+pub fn command(mut cmd: std::process::Command, targets: &[Option<&str>]) -> std::process::Command {
+    if targets
+        .iter()
+        .flatten()
+        .any(|path| cmd.get_program() == std::ffi::OsStr::new(path))
+    {
+        let _ = RECORDER.try_with(|cell| {
+            if let Some(&(caller, test)) = cell.borrow().stack.last() {
+                if test != 0 {
+                    cmd.env("__PION_ORIGIN__", std::format!("{} {}", caller, test));
+                }
+            }
+        });
+    }
+    cmd
+}
+
+fn origin() -> Option<(usize, usize)> {
+    let data = std::env::var("__PION_ORIGIN__").ok()?;
+    let (caller, test) = data.split_once(' ')?;
+    Some((caller.parse().ok()?, test.parse().ok()?))
+}
+
+pub fn enter(id: usize, is_test: bool, main: bool) -> Frame {
+    Frame(
+        RECORDER
+            .try_with(|cell| {
+                let Ok(mut r) = cell.try_borrow_mut() else {
+                    return false;
+                };
+                let from_command = if main && r.stack.is_empty() {
+                    origin()
+                } else {
+                    None
+                };
+                let (caller, parent_test) =
+                    r.stack.last().copied().or(from_command).unwrap_or_default();
+                let test = if is_test { id } else { parent_test };
+                *r.calls
+                    .entry((caller, id, test, from_command.is_some()))
+                    .or_default() += 1;
+                r.stack.push((id, test));
+                true
+            })
+            .unwrap_or(false),
+    )
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        if self.0 {
+            let _ = RECORDER.try_with(|cell| {
+                cell.borrow_mut().stack.pop();
+            });
+        }
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        // Only numeric frame IDs and counters are persisted. Use one append
+        // per row, not a series of writes that could mix two threads' data.
+        let mut out = std::fs::OpenOptions::new()
+            .append(true)
+            .open(__PION_EVENTS__)
+            .expect("pion trace output");
+        for (&(caller, callee, test, command), count) in &self.calls {
+            let row = std::format!(
+                "{} {} {} {} {}\n",
+                caller,
+                callee,
+                test,
+                count,
+                u8::from(command)
+            );
+            out.write_all(row.as_bytes()).expect("pion trace write");
+        }
+    }
+}

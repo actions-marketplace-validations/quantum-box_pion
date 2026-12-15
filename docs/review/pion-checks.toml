@@ -1,0 +1,39 @@
+# Pion's own verification jobs. Paths are relative to the Git root.
+# The IDs name checks. Commands belong in trusted CI configuration.
+[[checks]]
+id = "design-review-ui"
+invariant = "生成した画面で設計レビューを開き、テスト経路からソースへ移動して元の選択に戻れる。"
+inputs = [
+  { kind = "implementation", path = "src/space.rs", symbol = "cargo-pion::space::write()" },
+  { kind = "implementation", path = "src/space.html" },
+  { kind = "implementation", path = "src/space" },
+  { kind = "implementation", path = "src/quality.rs" },
+  { kind = "implementation", path = "src/symbols/insights.rs" },
+  { kind = "implementation", path = "src/symbols/insights" },
+  { kind = "specification", path = "docs/design.md" },
+  { kind = "build", path = "tests/narrowing.rs" },
+  { kind = "build", path = "tests/checks.rs" },
+  { kind = "build", path = "tests/browser/space.js" },
+  { kind = "build", path = ".github/workflows/ci.yml" },
+]
+
+[[checks]]
+id = "unique-test-reachability"
+invariant = "各定義で、到達可能なテストが0件、1件、2件以上のどれかが全探索と一致する。"
+inputs = [
+  { kind = "implementation", path = "src/quality.rs", symbol = "cargo-pion::quality::witnesses()" },
+  { kind = "implementation", path = "src/symbols/insights/report.rs" },
+  { kind = "specification", path = "docs/design.md" },
+  { kind = "model", path = "src/quality.rs" },
+]
+
+[[checks]]
+id = "verification-selection"
+invariant = "検証入力の変更や欠落を検出し、宣言から判断できない変更では全ジョブを選定する。"
+inputs = [
+  { kind = "implementation", path = "src/checks.rs", symbol = "cargo-pion::checks::Manifest::select()" },
+  { kind = "implementation", path = "src/git.rs" },
+  { kind = "implementation", path = "src/main.rs", symbol = "cargo-pion::select_checks()" },
+  { kind = "specification", path = "docs/usage.md" },
+  { kind = "build", path = "tests/checks.rs" },
+]

@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use camino::{Utf8Path, Utf8PathBuf};
 use clap::{Parser, Subcommand, ValueEnum};
+use pion::checks;
 use pion::git::{self, Revision, Side};
 use pion::lockfile::Lockfile;
 use pion::manifest::ManifestChange;
@@ -11,26 +12,28 @@ use pion::reach::{LockPair, Reach, ReachReason};
 use pion::scip::Index;
 use pion::symbols::SelectionLevel;
 use pion::{
-    ChangeSet, FallbackCause, Narrowing, Planner, Reason, ReferenceGraph, RepoPath, ScenarioReason,
-    Selection, TestPlan, WorkspaceGraph, audit, records, scenario,
+    ChangeSet, Narrowing, Planner, Reason, ReferenceGraph, RepoPath, Selection, TestPlan,
+    WorkspaceGraph, audit, scenario,
 };
 
+mod catalog;
+mod cli;
+mod experiment;
+mod insights;
+mod mutate;
+mod observed;
+mod policy;
+mod priorities;
+mod quality;
 mod review;
+mod source;
 mod space;
+mod timeline;
+mod trace;
+mod verification;
 
-type Failure = Box<dyn std::error::Error>;
-
-/// Prints a line to standard output. When the reader has gone away
-/// (`cargo pion plan | head`), there is nobody left to tell, so stop quietly
-/// instead of panicking as `println!` would.
-macro_rules! say {
-    ($($argument:tt)*) => {{
-        use std::io::Write as _;
-        if writeln!(std::io::stdout(), $($argument)*).is_err() {
-            std::process::exit(0);
-        }
-    }};
-}
+use cli::{Failure, reference_graph, say};
+use review::{describe, describe_scenario};
 
 /// `cargo pion ...` arrives as `cargo-pion pion ...`.
 #[derive(Parser)]
@@ -54,30 +57,17 @@ enum Action {
     /// Build the index `plan --scip` reads, with rust-analyzer
     Index(IndexArgs),
     /// Generate a standalone 3D HTML graph of the workspace
-    Space(SpaceArgs),
+    Space(space::Args),
+    /// Find file cycles, dependencies, paths to tests and files that change together
+    Insights(insights::Args),
+    /// Preview small Rust mutations or test them in disposable checkouts
+    Mutate(mutate::Args),
+    /// Trace synchronous calls during offline workspace tests in disposable copies
+    Trace(trace::Args),
     /// List the failed tests of a full run that a plan did not select
     Audit(AuditArgs),
     /// Print what would run if given lines changed, one JSON object per line
     Impact(ImpactArgs),
-}
-
-#[derive(clap::Args)]
-struct SpaceArgs {
-    /// Path to the workspace Cargo.toml
-    #[arg(long, default_value = "Cargo.toml")]
-    manifest_path: Utf8PathBuf,
-    /// Standalone HTML file to write
-    #[arg(long, default_value = "target/pion/space.html")]
-    output: Utf8PathBuf,
-    /// SCIP index of the same working tree, from cargo pion index
-    #[arg(long)]
-    scip: Option<Utf8PathBuf>,
-    /// SCIP index generated from HEAD with the same rust-analyzer version
-    #[arg(long, requires = "scip")]
-    base_scip: Option<Utf8PathBuf>,
-    /// Display a saved JSON test plan in the workspace map
-    #[arg(long)]
-    plan: Option<Utf8PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -110,6 +100,9 @@ struct Selecting {
     /// A directory of API scenario files to select from; repeatable
     #[arg(long = "scenarios", value_name = "DIR")]
     scenario_dirs: Vec<Utf8PathBuf>,
+    /// TOML manifest of verification jobs and their repository inputs
+    #[arg(long, value_name = "FILE")]
+    checks: Option<Utf8PathBuf>,
     /// Keep only the tests of the crates this workspace crate is built from
     /// (itself and its normal and build dependencies), and the scenarios
     /// that belong to one of them. For testing one deployable; repeatable
@@ -275,6 +268,9 @@ fn main() -> ExitCode {
         Action::Run(args) => run(&args),
         Action::Index(args) => index(&args),
         Action::Space(args) => write_space(&args),
+        Action::Insights(args) => insights::run(&args),
+        Action::Mutate(args) => mutate::run(&args),
+        Action::Trace(args) => trace::run(&args),
         Action::Audit(args) => audit_plan(&args),
         Action::Impact(args) => impact(&args),
     };
@@ -310,15 +306,9 @@ fn read_saved_plan(path: &Utf8Path) -> Result<TestPlan, Failure> {
     ))?)
 }
 
-fn write_space(args: &SpaceArgs) -> Result<ExitCode, Failure> {
+fn write_space(args: &space::Args) -> Result<ExitCode, Failure> {
     let plan = args.plan.as_deref().map(read_saved_plan).transpose()?;
-    space::write(
-        &args.manifest_path,
-        &args.output,
-        args.scip.as_deref(),
-        args.base_scip.as_deref(),
-        plan.as_ref(),
-    )?;
+    space::write(args, plan.as_ref())?;
     say!("{}", args.output);
     Ok(ExitCode::SUCCESS)
 }
@@ -340,7 +330,7 @@ fn print_plan(
                     eprintln!("note: build with --features {}", features.join(","));
                 }
             }
-            None => eprintln!("no test is affected"),
+            None => eprintln!("no Rust test is affected"),
         },
         Format::Packages => {
             for package in plan.crates.keys() {
@@ -376,8 +366,13 @@ fn print_plan(
 
 fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let (_, plan) = select(&args.selecting)?;
+    for (id, check) in &plan.checks {
+        if check.selected {
+            eprintln!("selected external verification job {id} (run it separately)");
+        }
+    }
     let Some(filterset) = plan.nextest_filterset() else {
-        eprintln!("no test is affected");
+        eprintln!("no Rust test is affected");
         return Ok(ExitCode::SUCCESS);
     };
     // A filterset chooses among the tests nextest has built; it does not
@@ -447,6 +442,8 @@ fn index(args: &IndexArgs) -> Result<ExitCode, Failure> {
     Ok(ExitCode::SUCCESS)
 }
 
+const OMITTED_DEFINITION: &str = "Bug: definition";
+
 /// Counts rust-analyzer's `ERROR` and `WARN` lines by message, most frequent
 /// first. The part of a message that names a place or an id is dropped so
 /// that repeats of one problem count together.
@@ -457,11 +454,16 @@ fn summarize_diagnostics(log: &str) -> Vec<(String, usize)> {
             .iter()
             .find_map(|level| line.split_once(level).map(|(_, message)| message));
         let Some(message) = message else { continue };
-        let kind = [" def=", " at ", ": ", "("]
-            .iter()
-            .filter_map(|cut| message.find(cut))
-            .min()
-            .map_or(message, |end| &message[..end]);
+        // The colon in this diagnostic is part of its name.
+        let kind = if message.starts_with(OMITTED_DEFINITION) {
+            OMITTED_DEFINITION
+        } else {
+            [" def=", " at ", ": ", "("]
+                .iter()
+                .filter_map(|cut| message.find(cut))
+                .min()
+                .map_or(message, |end| &message[..end])
+        };
         *counts.entry(kind.trim().to_owned()).or_default() += 1;
     }
     let mut kinds: Vec<(String, usize)> = counts.into_iter().collect();
@@ -474,9 +476,9 @@ fn diagnostic_note(kind: &str) -> &'static str {
     if kind.starts_with("Encountered enclosing definition with no name") {
         "\n          harmless: an item inside a function body has no named parent; \
          pion does not read that field"
-    } else if kind.starts_with("Bug: definition") {
-        "\n          a definition generated by a macro has no place in a source file; \
-         references to it cannot be followed"
+    } else if kind == OMITTED_DEFINITION {
+        "\n          rust-analyzer omitted a definition from the index. \
+         Some references to it may be missing."
     } else {
         ""
     }
@@ -609,29 +611,6 @@ fn describe_reach(reason: &ReachReason) -> String {
         }
         ReachReason::WorkspaceGlobal { path } => format!("changes every build: {path}"),
     }
-}
-
-/// Builds the reference graph from whichever source was given.
-fn reference_graph(
-    scip: Option<&Utf8Path>,
-    refs: Option<&Utf8Path>,
-    graph: &WorkspaceGraph,
-    read: impl Fn(&RepoPath) -> Option<String>,
-) -> Result<Option<ReferenceGraph>, Failure> {
-    if let Some(path) = scip {
-        let index = Index::decode(&std::fs::read(path)?)?;
-        return Ok(Some(ReferenceGraph::build_with_source(
-            &index,
-            graph,
-            SelectionLevel::All,
-            read,
-        )));
-    }
-    if let Some(directory) = refs {
-        let records = records::read_directory(directory)?;
-        return Ok(Some(ReferenceGraph::from_records(&records, graph)));
-    }
-    Ok(None)
 }
 
 /// Plans for each given line on its own, as if only that line had changed.
@@ -896,7 +875,38 @@ fn select(args: &Selecting) -> Result<(ChangeSet, TestPlan), Failure> {
                 .is_some_and(|owner| built_from.contains(owner))
         });
     }
+    if let Some(manifest_path) = &args.checks {
+        select_checks(manifest_path, &repository, head, &changes, &mut plan)?;
+    }
     Ok((changes, plan))
+}
+
+fn select_checks(
+    path: &Utf8Path,
+    repository: &Utf8Path,
+    head: Option<&Revision>,
+    changes: &ChangeSet,
+    plan: &mut TestPlan,
+) -> Result<(), Failure> {
+    let path = path.canonicalize_utf8()?;
+    let repo_path = path
+        .strip_prefix(repository)
+        .ok()
+        .map(|path| RepoPath::parse(path.as_str()))
+        .transpose()?;
+    let text = match (repo_path.as_ref(), head) {
+        (Some(path), Some(head)) => git::file_at(repository, head, path)?.ok_or_else(|| {
+            format!("verification manifest {path} is missing at the planned revision")
+        })?,
+        _ => std::fs::read_to_string(&path)?,
+    };
+    let manifest = checks::Manifest::parse(&text).map_err(|error| format!("{path}: {error}"))?;
+    let mut available = git::tracked_inputs(repository, head, &manifest.paths())?;
+    if head.is_none() {
+        available.retain(|path| checks::available_in_checkout(repository, path));
+    }
+    plan.checks = manifest.select(changes, repo_path.as_ref(), &available, &mut plan.uncovered);
+    Ok(())
 }
 
 fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
@@ -932,6 +942,17 @@ fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
             say!("  {}", describe_scenario(reason));
         }
     }
+    for (id, check) in &plan.checks {
+        let status = if check.selected {
+            "selected"
+        } else {
+            "unchanged inputs"
+        };
+        say!("\nverification check {id} ({status})");
+        for reason in &check.reasons {
+            say!("  {reason}");
+        }
+    }
     if !plan.uncovered.is_empty() {
         say!("\nnot covered by any rule:");
         for path in &plan.uncovered {
@@ -940,58 +961,31 @@ fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
     }
 }
 
-fn describe_scenario(reason: &ScenarioReason) -> String {
-    match reason {
-        ScenarioReason::FileChanged => String::from("the scenario changed"),
-        ScenarioReason::Reaches { changed, handler } => format!("{handler} reaches {changed}"),
-        ScenarioReason::RouteRegistrationChanged { symbol } => {
-            format!("route registration changed: {symbol}")
-        }
-        ScenarioReason::CrateNotNarrowed { package } => {
-            format!("{package} runs all tests, so handlers were not traced")
-        }
-        ScenarioReason::Untraced { package } => {
-            format!("a request could not be tied to a handler, and {package} is affected")
-        }
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::{diagnostic_note, summarize_diagnostics};
 
-fn describe(reason: &Reason) -> String {
-    match reason {
-        Reason::FileChanged { path } => format!("changed: {path}"),
-        Reason::DependsOnCrate { package } => format!("depends on: {package}"),
-        Reason::DependsOnExternal {
-            name,
-            version,
-            features,
-        } if features.is_empty() => format!("depends on: {name} {version} (Cargo.lock)"),
-        Reason::DependsOnExternal {
-            name,
-            version,
-            features,
-        } => format!(
-            "depends on: {name} {version} (Cargo.lock), optional: enabled by feature {}",
-            features.join(", ")
-        ),
-        Reason::DependsOnWorkspaceDependency { name } => {
-            format!("workspace dependency changed: {name}")
-        }
-        Reason::Reaches { changed } => format!("reaches: {changed}"),
-        Reason::FellBack { cause } => match cause {
-            FallbackCause::WorkspaceGlobal { path } => {
-                format!("workspace-wide input changed: {path}")
-            }
-            FallbackCause::NotInIndex { path } => format!("not in the index: {path}"),
-            FallbackCause::OutsideDefinitions { path, line } => {
-                format!("changed outside every definition: {path}:{line}")
-            }
-            FallbackCause::UnnamedTest { test } => format!("a reached test has no name: {test}"),
-            FallbackCause::NotRecorded { package } => {
-                format!("references were not recorded for: {package}")
-            }
-            FallbackCause::NoRunnableReferences => {
-                "a changed definition reached no runnable test or scenario".to_owned()
-            }
-        },
+    #[test]
+    fn index_reports_omitted_definitions_separately_from_other_diagnostics() {
+        let log = "ERROR Bug: definition at src/scip.rs:67:16-67:21 should have been in an SCIP document but was not.
+ERROR Bug: definition at src/change/path.rs:8:16-8:21 should have been in an SCIP document but was not.
+WARN Encountered enclosing definition with no name def=Module(...)
+WARN file not found: src/example.rs
+INFO indexing finished";
+        let summary = summarize_diagnostics(log);
+        assert_eq!(
+            summary,
+            [
+                ("Bug: definition".to_owned(), 2),
+                (
+                    "Encountered enclosing definition with no name".to_owned(),
+                    1
+                ),
+                ("file not found".to_owned(), 1),
+            ]
+        );
+        assert!(diagnostic_note(&summary[0].0).contains("references"));
+        assert!(diagnostic_note(&summary[1].0).contains("harmless"));
+        assert!(diagnostic_note(&summary[2].0).is_empty());
     }
 }

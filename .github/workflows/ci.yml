@@ -21,6 +21,16 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+        env:
+          PION_SPACE_SMOKE_HTML: ${{ runner.temp }}/pion-space-test.html
+      - name: Exercise the generated design review in a browser
+        run: |
+          google-chrome --headless --window-size=1200,850 --dump-dom \
+            "file://$RUNNER_TEMP/pion-space-test.html" > "$RUNNER_TEMP/pion-space-result.html"
+          grep -q '<html[^>]*data-pion-review="passed"' "$RUNNER_TEMP/pion-space-result.html" || {
+            grep -o '<title>[^<]*' "$RUNNER_TEMP/pion-space-result.html"
+            exit 1
+          }
       - name: Recount public regression selections and misses
         run: python3 scripts/pion-benchmark-report.py --check >> "$GITHUB_STEP_SUMMARY"
 

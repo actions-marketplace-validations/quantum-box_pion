@@ -1,0 +1,868 @@
+<dialog id="insights" aria-labelledby="insights-title">
+  <header>
+    <div>
+      <h2 id="insights-title">設計レビュー</h2>
+      <p id="insights-scope"></p>
+      <details id="insights-issues" hidden>
+        <summary></summary>
+        <div></div>
+      </details>
+    </div>
+    <form method="dialog"><button aria-label="設計レビューを閉じる" title="閉じる (Esc)">×</button></form>
+  </header>
+  <div id="insights-start" hidden>
+    <p>Rust の定義と参照を解決すると、ファイル間の循環やテストまでの経路を調べられます。</p>
+    <pre>cargo pion index
+cargo pion space --scip target/pion/index.scip --history 100</pre>
+  </div>
+  <div id="insights-body" hidden>
+    <nav aria-label="レビューの種類">
+      <button data-view="files">参照の集中</button>
+      <button data-view="cycles">循環参照</button>
+      <button data-view="inputs">外部入力</button>
+      <button data-view="pairs">同時変更</button>
+      <button data-view="timeline">時系列</button>
+      <button data-view="rules">依存ルール</button>
+      <button data-view="candidates">改善候補</button>
+      <button data-view="functions">テスト経路</button>
+      <button data-view="singles">唯一のテスト</button>
+      <button data-view="mutations">変異テスト</button>
+      <button data-view="trace">実行トレース</button>
+      <button data-view="checks">仕様と検証</button>
+    </nav>
+    <div class="review-tools">
+      <input id="insights-query" type="search" aria-label="レビューを検索" placeholder="ファイル名・パスで検索">
+      <select id="insights-filter" aria-label="絞り込みと並び順"></select>
+      <label><input id="insights-changed" type="checkbox">変更ファイルのみ</label>
+    </div>
+    <div class="review-panes">
+      <div class="review-index">
+        <div id="insights-count" role="status"></div>
+        <div id="insights-list"></div>
+      </div>
+      <section id="insights-detail" tabindex="-1" aria-label="選択した項目の詳細"></section>
+    </div>
+    <p id="insights-note"></p>
+  </div>
+</dialog>
+<style>
+#insights {
+  --line: #30445c;
+  --dim: #acbfd6;
+  --mint: #80e5c1;
+  --amber: #ffc481;
+  color: #edf4ff;
+  width: min(1090px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  padding: 0;
+  border: 1px solid #445f7b;
+  border-radius: 14px;
+  background: #101b2a;
+  box-shadow: 0 24px 90px #0009;
+  overflow: auto;
+}
+#insights::backdrop { background: #030a14ab; backdrop-filter: blur(4px); }
+#insights button { transition: background-color .12s, border-color .12s; }
+#insights button:active { background: #2f5278; }
+#insights header, #insights nav, #insights .review-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 22px;
+}
+#insights header { justify-content: space-between; padding-block: 16px 12px; }
+#insights header > div { min-width: 0; }
+#insights h2 { font-size: 1.32rem; }
+#insights header button { font-size: 1.5rem; line-height: 1; padding: 5px 8px 8px; }
+#insights-scope, #insights-count, #insights-note, #insights small { color: var(--dim); font-size: .87rem; }
+#insights-scope { margin-top: 4px; }
+#insights:has(#insights-issues:not([hidden])) { --notice: 26px; }
+#insights-issues { font-size: .88rem; margin-top: 5px; }
+#insights-issues summary { color: var(--amber); }
+#insights-issues > div { max-height: 24dvh; overflow: auto; margin-top: 6px; overflow-wrap: anywhere; }
+#insights-issues p { padding-top: 7px; }
+#insights nav {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px 0;
+  padding: 4px 12px;
+  border-block: 1px solid var(--line);
+  background: #0c1725;
+}
+#insights nav button {
+  color: var(--dim);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 7px 0;
+  font-weight: 550;
+}
+#insights nav button:is(:hover,[aria-pressed=true]) { color: #e7f3ff; border-color: #88c5ff; background: #1b3047; }
+#insights nav span { margin-left: 7px; font: .88rem var(--mono); color: var(--accent); }
+#insights .review-tools { padding-block: 12px; flex-wrap: wrap; }
+#insights-query { flex: 1 1 180px; }
+#insights .review-tools label { display: flex; gap: 5px; align-items: center; color: var(--dim); cursor: pointer; }
+#insights-changed { width: auto; margin: 0; accent-color: var(--accent); }
+#insights .review-panes {
+  display: grid;
+  grid-template-columns: minmax(280px, 38%) minmax(0, 1fr);
+  height: clamp(230px, 94dvh - 312px - var(--notice, 0px), 570px);
+  border-block: 1px solid var(--line);
+}
+#insights .review-index, #insights-detail {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #415670 #111d2e;
+}
+#insights .review-index { border-right: 1px solid var(--line); }
+#insights-count { position: sticky; top: 0; z-index: 1; background: #18283b; padding: 8px 20px; }
+#insights .review-row {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 4px;
+  background: none;
+  padding: 12px 18px;
+  border-radius: 0;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid #29394f;
+}
+#insights .review-row:hover, #insights .review-link:hover { background: #1b3047; }
+#insights .review-row[aria-current=true] { background: #203b58; border-left-color: #94cdff; }
+#insights .review-row:focus-visible { outline-offset: -3px; }
+#insights .review-row strong { font: 550 .98rem/1.4 var(--mono); overflow-wrap: anywhere; }
+#insights .review-row small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#insights .review-row meter { display: block; width: 100%; height: 4px; border: 0; }
+#insights meter::-webkit-meter-bar { background: #2c3f57; border: 0; }
+#insights meter::-webkit-meter-optimum-value { background: #82b9ee; }
+#insights .review-more { width: calc(100% - 32px); margin: 12px 16px; }
+#insights-detail { background: #0d1725; padding: 20px 24px; overflow-wrap: anywhere; }
+#insights-detail > * + * { margin-top: 12px; }
+#insights-detail :is(h3,code), #insights-start pre { font-family: var(--mono); }
+#insights-detail h3 { font-size: 1.13rem; line-height: 1.45; }
+#insights-detail h4 { font-size: .95rem; margin: 20px 0 8px; color: #c4daf0; }
+#insights-detail p { color: #bfd0e3; }
+#insights .review-link {
+  color: var(--accent);
+  border: 0;
+  padding: 4px 6px;
+  margin-left: -6px;
+  font: .92rem/1.5 var(--mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+}
+#insights .review-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#insights .review-path { list-style: none; margin: 8px 0 0; padding: 0; }
+#insights .review-path li { position: relative; padding: 0 0 9px 21px; }
+#insights .review-path li:not(:last-child)::before {
+  content: ""; position: absolute; top: 13px; left: 5px; bottom: -13px; border-left: 1px solid #517597;
+}
+#insights .review-path li::after {
+  content: ""; position: absolute; top: 8px; left: 0; height: 8px; width: 8px;
+  border: 2px solid #84b7e6; border-radius: 50%; background: #15263b;
+}
+#insights .review-path li:last-child::after { background: var(--mint); border-color: var(--mint); }
+#insights .review-path code { display: inline-block; padding-top: 3px; margin-right: 14px; font-size: .94rem; }
+#insights .review-code, #insights-start pre {
+  border: 1px solid var(--line); background: #09121e;
+  padding: 8px 12px; border-radius: 6px; margin: 6px 0 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; color: #d9eaff;
+}
+#insights .review-edge { margin-top: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+#insights .review-edge code { color: var(--amber); display: block; }
+#insights .review-edge .review-link { display: inline; }
+#insights .review-relation { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding-block: 3px; }
+#insights .review-relation > button { justify-self: start; }
+#insights .review-relation > button:last-of-type { font-size: .82rem; padding: 4px 9px; }
+#insights .review-relation .review-edge { grid-column: 1 / -1; background: #152236; margin: 0 0 7px; padding: 10px; border: 0; }
+#insights .review-trial { padding: 12px 14px; border: 1px solid #3d5c78; border-radius: 8px; background: #122338; }
+#insights .review-trial summary { color: var(--accent); font-weight: 550; }
+#insights .review-trial p { margin-block: 9px; }
+#insights .review-trial label { margin-block: 10px; }
+#insights .review-route { margin-top: 8px; }
+#insights .review-route > summary { color: var(--accent); }
+#insights .review-route > summary > code { line-height: 1.8; }
+#insights .review-trial-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding-block: 5px; }
+#insights .review-trial-row code { font-size: .9rem; }
+#insights .review-trial-row button { flex-shrink: 0; padding: 5px 10px; }
+#insights .review-stat { color: #c5d7f1; font-variant-numeric: tabular-nums; }
+#insights .review-warning, #insights-detail p.review-warning { color: var(--amber); }
+#insights .review-ok, #insights-detail p.review-ok { color: var(--mint); }
+#insights .review-bar { display: flex; height: 9px; overflow: hidden; border-radius: 3px; background: #577797; }
+#insights .review-bar span { background: var(--mint); }
+#insights .review-bar span:last-child { background: #98bde1; }
+#insights-note { padding: 12px 22px; }
+#insights-start { padding: 20px 22px; }
+#insights-start pre { margin-top: 14px; }
+#insights .review-metrics {
+  display: flex; flex-wrap: wrap; gap: 8px 18px;
+  border-block: 1px solid var(--line); padding: 12px 0;
+}
+#insights .review-metrics > div { flex: 1 0 auto; }
+#insights .review-metrics dt { color: var(--dim); font-size: .88rem; }
+#insights .review-metrics dd { font: 550 1.2rem/1.5 var(--mono); margin: 0; }
+#insights .period-graph { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+#insights .period-graph label { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+#insights .period-graph select { flex: 1; min-width: 0; }
+#insights .period-drawing { margin-top: 14px; overflow: auto; container: period / inline-size; }
+#insights .period-drawing svg { display: block; min-width: 455px; width: 100%; }
+#insights .period-drawing [role=button] { cursor: pointer; }
+#insights .period-drawing [role=button]:is(:hover,:focus) rect { fill: #284261; stroke: var(--accent); }
+#insights .period-graph .review-actions { margin-top: 8px; }
+#insights .period-stack { display: none; }
+@container period (max-width: 480px) {
+  #insights .period-drawing svg { display: none; }
+  #insights .period-stack { display: grid; gap: 6px; text-align: center; margin-bottom: 12px; }
+  #insights .period-stack > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+  #insights .period-stack :is(button,code) {
+    font: .92rem/1.4 var(--mono); border: 1px solid #3c536e; border-radius: 5px;
+    background: #142438; padding: 8px; overflow-wrap: anywhere; max-width: 100%; white-space: normal;
+  }
+  #insights .period-stack button { min-height: 44px; }
+  #insights .period-stack button:is(:hover,:focus-visible) { background: #284261; }
+  #insights .period-stack .period-center { color: var(--accent); border-color: currentColor; background: #203b58; }
+  #insights .period-stack .review-ok { color: var(--mint); border-color: currentColor; }
+  #insights .period-stack .review-warning { color: var(--amber); border: 1px dashed currentColor; }
+}
+#insights .review-explain { color: var(--dim); padding: 8px 0; }
+#insights .review-change { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 6px 10px; }
+#insights .review-change code { display: block; white-space: pre-wrap; }
+#insights .review-label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+#insights .review-label input[type=checkbox] { width: auto; accent-color: var(--mint); }
+#insights .review-route .review-path { margin-left: 12px; }
+#insights .review-row > * { min-width: 0; }
+#insights .review-empty { padding: 14px 20px; color: var(--dim); }
+#insights .review-trial select { max-width: 100%; }
+@media (min-width:701px) and (max-width:880px) {
+  #insights nav button { font-size: .9rem; }
+  #insights nav span { font-size: .8rem; margin-left: 4px; }
+}
+@media (max-width: 700px) {
+  #insights { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  #insights header, #insights nav, #insights .review-tools, #insights-note { padding-inline: 12px; }
+  #insights nav { grid-template-columns: repeat(4,minmax(0,1fr)); padding-inline: 4px; }
+  #insights nav button { font-size: clamp(.74rem,3.15vw,.92rem); min-height: 44px; }
+  #insights nav span { display: block; margin: 3px 0 0; }
+  #insights .review-tools { gap: 8px; }
+  #insights-query { flex-basis: 100%; }
+  #insights .review-panes { grid-template-columns: minmax(0,1fr); height: auto; }
+  #insights .review-index { max-height: 30dvh; border-bottom: 1px solid var(--line); border-right: 0; }
+  #insights-detail { padding: 16px; overflow: visible; }
+  #insights .review-link, #insights .review-trial-row button, #insights .review-relation button, #insights header button { min-height: 44px; }
+  #insights header button { min-width: 44px; }
+  #insights .review-tools :is(select, input[type=search]), #insights .review-actions button { min-height: 44px; }
+  #insights nav button { white-space: nowrap; }
+  #insights header { position: sticky; top: 0; z-index: 2; background: #101b2a; }
+  #insights .review-row { padding: 10px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #insights button { transition: none; }
+}
+</style>
+<script>
+(() => {
+  const get = name => document.getElementById("insights"+(name ? "-"+name : ""));
+  const dialog = get();
+  const query = get("query");
+  const filter = get("filter");
+  const changed = get("changed");
+  const list = get("list");
+  const detail = get("detail");
+  const back = document.getElementById("back-to-insights");
+  const tabs = [...dialog.querySelectorAll("[data-view]")];
+  const changedPaths = new Set(changed_rust_paths);
+  const fileIds = new Map(semanticFiles.map(([crate,path],id) =>
+    [nodes[crate].path.replace(/Cargo[.]toml$/,"")+path,id]));
+  let view;
+  let current;
+  let selectedRow;
+  let previous;
+  function element(tag,text,className) {
+    const value = document.createElement(tag);
+    if (className) value.className = className;
+    if (text !== undefined) value.textContent = text;
+    return value;
+  }
+  function button(text,action,className) {
+    const value = element("button",text,className);
+    value.type = "button";
+    value.onclick = action;
+    return value;
+  }
+  function open() {
+    if (!view && insights?.files.length) activate("files");
+    dialog.showModal();
+    if (view && !matchMedia("(max-width: 700px)").matches) query.focus();
+  }
+  document.getElementById("browse-insights").onclick = back.onclick = open;
+  if (!insights?.files.length) {
+    get("scope").textContent = insights ? "索引と一致する Rust ファイルがありません。対象のワークスペースを確認してください。" : "同じ作業ツリーの SCIP 索引が必要です。";
+    get("start").hidden = false;
+    return;
+  }
+  const {files,cycles,functions,symbols,tests,scenarios,untraced_scenarios,ambiguous_symbols,scenario_diagnostics,history} = insights;
+  const fileByPath = new Map(files.map(file => [file.path,file]));
+  const incoming = new Map(files.map(file => [file.path,[]]));
+  for (const file of files) {
+    for (const edge of file.dependencies) incoming.get(edge.definition.path).push(edge);
+  }
+  const functionIds = new Set(functions);
+  let dependencies;
+  const missing = [...fileIds.keys()].filter(path => !fileByPath.has(path)).map(path => ({path,missing:true}));
+  const pairs = history?.pairs ?? [];
+  const hasTest = id => symbols[id].next_test != null;
+  const hasApi = id => symbols[id].next_scenario != null || symbols[id].scenario != null;
+  const gap = id => !hasTest(id) && !hasApi(id);
+  const measured = id => insights.quality.trace?.nodes[id]?.tests.length ?? 0;
+  const quality = pionQuality({insights,element,button,link,source,codeAt,detail,heading,related,
+    follow,fileLink,fileByPath,gap,hasApi,functionIds,symbolLink,evidence});
+  const views = {
+    ...quality.views,
+    files: {items:files, options:[["in","参照元が多い順"],["out","参照先が多い順"],
+      ...(history ? [["changes","変更回数が多い順"]] : []),
+      ...(missing.length ? [["missing","索引なし · "+missing.length]] : [])],
+      paths:file => [file.path],
+      note:"定義の中から別のファイルを参照している関係を集計。参照元と参照先はファイル単位で数えます。"},
+    cycles: {items:cycles, options:[], paths:group => group.files,
+      note:"互いに辿れるファイルを1組にまとめ、グループ内で一周する参照経路を1つ表示します。"},
+    functions: {items:functions, options:[["all","全関数"],["gaps","静的経路なし · "+functions.filter(gap).length],
+      ["test","静的なテスト経路あり"],...(scenarios ? [["api","API あり"]] : []),
+      ...(insights.quality.trace ? [["runtime","実測のみ"],["unknown","静的経路・実測テストともになし"]] : [])],
+      paths:id => [symbols[id].site.path],
+      note:"定義からテストと API シナリオまでの最短経路を各1件表示。経路や実行の記録だけでは、どの条件をテストで検証したかは分かりません。"},
+    pairs: {items:pairs, options:history ? [["all","すべての組"],["hidden","直接参照なし"],["count","同時変更が多い順"]] : [],
+      paths:pair => [pair.left,pair.right],
+      note:history ? "Rust の変更を含む "+history.inspected+" コミットを調査。"+history.min_shared+" 回以上一緒に変わった組を表示。"+
+        "マージと "+history.max_files+" ファイルを超える変更"+(history.excluded ? "（"+history.excluded+" 件）" : "")+"は対象外です。" :
+        "履歴の分析は --history を指定した場合だけ実行します。"}
+  };
+  sourceUI["source-lines"].addEventListener("click",event => {
+    const target = event.target.closest("button[data-review-function]");
+    if (!target) return;
+    changed.checked = false;
+    activate("functions",Number(target.dataset.reviewFunction));
+    open();
+  });
+  get("body").hidden = false;
+  get("scope").textContent = "SCIP  "+files.length+" / "+semanticFiles.length+" ファイル  ·  "+
+    tests+" テスト  ·  API シナリオ "+scenarios+" 件";
+  const skipped = insights.quality.missing_sources;
+  if (ambiguous_symbols.length || scenario_diagnostics.length || skipped.length) {
+    const issues = get("issues");
+    issues.hidden = false;
+    issues.querySelector("summary").textContent = [
+      skipped.length && "構文解析できなかったファイル "+skipped.length+" 件",
+      ambiguous_symbols.length && "定義位置が複数あるシンボル "+ambiguous_symbols.length+" 件",
+      untraced_scenarios && "未解決のリクエストを含むシナリオ "+untraced_scenarios+" 件"
+    ].filter(Boolean).join("  ·  ");
+    issues.addEventListener("toggle",() => {
+      const body = issues.querySelector("div");
+      if (skipped.length) body.append(element("p","複雑さと外部入力の解析から除外 · "+skipped.join(" · ")));
+      for (const issue of scenario_diagnostics) {
+        const reason = ({
+          no_handler:"ハンドラが見つかりません",
+          graphql_field_not_found:"GraphQL のリゾルバが見つかりません",
+          unreadable_request:"リクエストを読み取れません",
+          unreadable_file:"ファイルを読み取れません",
+          no_requests:"リクエストがありません",
+          no_reference_graph:"参照グラフがありません"
+        })[issue.reason];
+        body.append(element("p",[reason,issue.method,issue.path,issue.field].filter(Boolean).join(" ")),
+          element("code",issue.scenarios.join(" · ")));
+      }
+      if (ambiguous_symbols.length) {
+        body.append(element("p","定義を一つに特定できないため、次のシンボルを参照先とテスト経路から除きました。"));
+        for (const symbol of ambiguous_symbols) {
+          const row = element("p",symbol.name);
+          for (const site of symbol.sites) row.append("  ",source(site));
+          body.append(row);
+        }
+      }
+    },{once:true});
+  }
+  changed.disabled = !changedPaths.size;
+  for (const tab of tabs) {
+    const name = tab.dataset.view;
+    const spec = views[name];
+    tab.append(element("span",name === "pairs" && !history || spec.setup ? "—" : (spec.count ?? spec.items.length)));
+    tab.onclick = () => activate(name);
+  }
+  query.oninput = filter.onchange = changed.onchange = () => { previous = null; refresh(); };
+
+  function activate(name, target, search = "", option = "", parent = null) {
+    view = name;
+    const spec = views[view];
+    previous = parent;
+    for (const tab of tabs) tab.setAttribute("aria-pressed",String(tab.dataset.view === view));
+    query.value = search;
+    query.placeholder = spec.placeholder || (view === "functions" ? "関数名・パスで検索" : "ファイル名・パスで検索");
+    filter.replaceChildren(...spec.options.map(([value,label]) => new Option(label,value)));
+    if (option) filter.value = option;
+    filter.hidden = !spec.options.length;
+    dialog.querySelector(".review-tools").hidden = view === "pairs" && !history || !!spec.setup;
+    changed.parentElement.hidden = !!spec.ignoreChanges;
+    get("note").textContent = spec.note;
+    refresh(target);
+  }
+  function follow(name, target, search = "") {
+    const state = {view,current,search:query.value,option:filter.value,changed:changed.checked,
+      scroll:list.parentElement.scrollTop,previous};
+    changed.checked = false;
+    activate(name,target,search,"",state);
+    detail.focus({preventScroll:true});
+  }
+  function goBack() {
+    const state = previous;
+    changed.checked = state.changed;
+    activate(state.view,state.current,state.search,state.option,state.previous);
+    list.parentElement.scrollTop = state.scroll;
+    detail.focus({preventScroll:true});
+  }
+  function refresh(target) {
+    const search = query.value.toLowerCase().trim();
+    const spec = views[view];
+    const mode = filter.value;
+    const exactFile = view === "functions" && fileByPath.has(query.value.trim());
+    const items = (mode === "missing" ? missing : spec.items).filter(item => {
+      const paths = spec.paths(item);
+      if (changed.checked && !spec.ignoreChanges && !paths.some(path => changedPaths.has(path))) return false;
+      if (exactFile && !paths.includes(query.value.trim())) return false;
+      if (search && !paths.some(path => path.toLowerCase().includes(search))
+          && !spec.search?.(item).toLowerCase().includes(search)
+          && !(view === "functions" && symbols[item].name.toLowerCase().includes(search))) return false;
+      if (view === "functions") {
+        if (mode === "gaps") return gap(item);
+        if (mode === "test") return hasTest(item);
+        if (mode === "api") return hasApi(item);
+        if (mode === "runtime") return !hasTest(item) && measured(item) > 0;
+        if (mode === "unknown") return gap(item) && !measured(item);
+      }
+      if (spec.accept) return spec.accept(item,mode);
+      return mode !== "hidden" || !item.direct_reference;
+    });
+    if (mode === "out") items.sort((a,b) => b.dependencies.length-a.dependencies.length);
+    if (mode === "changes") items.sort((a,b) => b.changes-a.changes);
+    if (mode === "count") items.sort((a,b) => b.shared-a.shared);
+    current = items.includes(target) ? target : items[0];
+    const activeIndex = items.indexOf(current);
+    const metric = file => mode === "changes" ? file.changes : mode === "out" ? file.dependencies.length : file.incoming;
+    const maximum = view === "files" && mode !== "missing" && items.length ? metric(items[0]) : 0;
+    get("count").textContent = spec.setup ? "データ未取得" : spec.unit ? items.length+" "+spec.unit :
+      view === "cycles" ? items.length+" 組の循環参照" :
+      view === "functions" ? items.length+" 関数 · 直接の依存元が多い順" :
+      view === "pairs" ? (history ? items.length+" 組のファイル" : "履歴未取得") : items.length+" ファイル";
+    list.replaceChildren();
+    if (!items.length) list.append(element("p",spec.setup ? "手順に沿ってデータを追加できます。" :
+      spec.items.length ? "絞り込み条件を変更してください。" : "表示する項目がありません。","review-empty"));
+    list.parentElement.scrollTop = 0;
+    selectedRow = null;
+    let count = 0;
+    function more() {
+      const batch = document.createDocumentFragment();
+      for (const item of items.slice(count,count+60)) {
+        const row = button("",() => {
+          previous = null;
+          selectedRow?.removeAttribute("aria-current");
+          selectedRow = row;
+          row.setAttribute("aria-current","true");
+          current = item;
+          renderDetail();
+        },"review-row");
+        if (current === item) {
+          row.setAttribute("aria-current","true");
+          selectedRow = row;
+        }
+        renderRow(row,item);
+        if (maximum) {
+          const bar = element("meter");
+          bar.setAttribute("aria-hidden","true");
+          bar.max = maximum;
+          bar.value = metric(item);
+          row.append(bar);
+        }
+        batch.append(row);
+        count++;
+      }
+      if (count < items.length) {
+        const expand = button("さらに表示（残り "+(items.length-count)+" 件）",() => {
+          expand.remove();
+          more();
+        },"review-more");
+        batch.append(expand);
+      }
+      list.append(batch);
+    }
+    // A link from another view can refer to an item beyond the first page.
+    if (activeIndex >= 60) items.unshift(...items.splice(activeIndex,1));
+    more();
+    selectedRow?.scrollIntoView({block:"nearest"});
+    renderDetail();
+  }
+  function renderRow(row,item) {
+    let name,meta,status;
+    if (views[view].row) {
+      const parts = views[view].row(item);
+      [name,meta] = parts;
+      if (parts[2]) status = element("small",parts[2],parts[3]);
+    } else if (view === "files") {
+      name = item.path;
+      meta = item.missing ? "索引なし" : "参照元 "+item.incoming+"  ·  参照先 "+item.dependencies.length+(history ? "  ·  変更 "+item.changes+" 回" : "");
+    } else if (view === "cycles") {
+      name = item.files.length+" ファイル  ·  "+item.example.length+" ステップで一周";
+      meta = item.files.join("  ·  ");
+    } else if (view === "functions") {
+      const symbol = symbols[item];
+      name = symbol.name;
+      meta = symbol.site.path+":"+symbol.site.line+"  ·  依存元 "+symbol.dependents.length;
+      const paths = gap(item) ? "静的経路なし" : [hasTest(item) && "テスト",hasApi(item) && "API"].filter(Boolean).join(" ＋ ");
+      status = element("small",paths+(measured(item) ? "  ·  実測 "+measured(item)+" テスト" : ""),
+        gap(item) && !measured(item) ? "review-warning" : "review-ok");
+    } else {
+      name = item.left+"  +  "+item.right;
+      meta = item.shared+" 回  ·  "+item.percent+"%  ·  "+(item.direct_reference ? "直接参照あり" : "直接参照なし");
+    }
+    row.title = name+"\n"+meta;
+    row.append(element("strong",name),element("small",meta));
+    if (status) row.append(status);
+  }
+  function link(label,action) {
+    return button(label,action,"review-link");
+  }
+  function showSource(site) {
+    dialog.close();
+    back.hidden = false;
+    jumpToReference({...fileLocation(fileIds.get(site.path)),line:site.line ?? 1});
+    sourceUI["source-lines"].focus({preventScroll:true});
+  }
+  function source(site) {
+    const label = site.path+(site.line ? ":"+site.line : "");
+    return fileIds.has(site.path) ? link(label,() => showSource(site)) : element("code",label);
+  }
+  function fileLink(path) {
+    return link(path,() => follow("files",fileByPath.get(path)));
+  }
+  function codeAt(site,container = detail) {
+    const location = semanticFiles[fileIds.get(site.path)];
+    if (!location) return;
+    const [crate,path] = location;
+    const line = sourcePayload[crate]?.[path]?.split("\n")[site.line-1]?.trim();
+    if (line) container.append(element("pre",line,"review-code"));
+  }
+  function evidence(edge,prefix = "") {
+    const block = element("div",undefined,"review-edge");
+    block.append(element("code",prefix+edge.symbol),source(edge.reference)," → ",source(edge.definition));
+    codeAt(edge.reference,block);
+    return block;
+  }
+  function relation(edge,path) {
+    const row = element("div",undefined,"review-relation");
+    const toggle = button("参照例",() => {
+      if (!proof) {
+        proof = evidence(edge);
+        row.append(proof);
+      } else proof.hidden = !proof.hidden;
+      toggle.setAttribute("aria-expanded",String(!proof.hidden));
+    });
+    let proof;
+    toggle.setAttribute("aria-expanded","false");
+    toggle.setAttribute("aria-label",edge.reference.path+" → "+edge.definition.path+" の参照例");
+    row.append(fileLink(path),toggle);
+    return row;
+  }
+  function heading(text) { detail.append(element("h4",text)); }
+  function related(title,items,render,container = detail) {
+    if (!items.length) return;
+    container.append(element("h4",title+"  ·  "+items.length));
+    const rows = element("div");
+    let start = 0;
+    const more = button("さらに表示",expand);
+    function expand() {
+      for (const item of items.slice(start,start+15)) {
+        const row = element("div");
+        row.append(render(item));
+        rows.append(row);
+      }
+      start += 15;
+      more.hidden = start >= items.length;
+    }
+    expand();
+    container.append(rows,more);
+  }
+  // Keep the actual reference for each step. Search only the portion
+  // needed for the selected pair, without precomputing all pairs.
+  function fileRoute(index,from,to) {
+    const via = new Map([[from,null]]);
+    const queue = [from];
+    for (const path of queue) {
+      for (const edge of index.get(path).dependencies) {
+        const next = edge.definition.path;
+        if (via.has(next)) continue;
+        via.set(next,edge);
+        if (next === to) {
+          const route = [];
+          for (let step=edge; step; step=via.get(step.reference.path)) route.push(step);
+          return route.reverse();
+        }
+        queue.push(next);
+      }
+    }
+    return [];
+  }
+  function compareFiles(left,right,container) {
+    const routes = [fileRoute(fileByPath,left,right),fileRoute(fileByPath,right,left)];
+    if (routes.every(route => !route.length)) {
+      container.append(element("p","索引の範囲では、どちらの向きにも参照経路が見つかりません。"));
+    }
+    for (const route of routes) {
+      if (!route.length) continue;
+      if (route.length === 1) {
+        container.append(evidence(route[0]));
+        continue;
+      }
+      const block = element("details",undefined,"review-route");
+      const summary = element("summary","間接参照の最短経路（"+route.length+" 段） ");
+      const files = [route[0].reference.path,...route.map(edge => edge.definition.path)];
+      summary.append(element("code",files.join(" → ")));
+      block.append(summary);
+      block.addEventListener("toggle",() => {
+        block.append(element("p","ファイル単位で参照をつないでいます。関数の呼び出し順は示しません。"));
+        related("参照例",route,evidence,block);
+      },{once:true});
+      container.append(block);
+    }
+    const targets = path => fileByPath.get(path).dependencies.map(edge => edge.definition.path);
+    const fromRight = new Set(targets(right));
+    related("共通の参照先",targets(left).filter(path => fromRight.has(path)),fileLink,container);
+  }
+  function routePicker(from) {
+    const block = element("details",undefined,"review-trial");
+    block.append(element("summary","2ファイル間の経路を調べる"));
+    block.addEventListener("toggle",() => {
+      const label = element("label","比較するファイル");
+      const select = element("select");
+      const results = element("div");
+      results.setAttribute("aria-live","polite");
+      const paths = [...fileByPath.keys()].filter(path => path !== from).sort();
+      select.add(new Option("ファイルを選択",""));
+      for (const path of paths) select.add(new Option(path,path));
+      select.onchange = () => {
+        results.replaceChildren();
+        if (select.value) compareFiles(from,select.value,results);
+      };
+      label.append(select);
+      block.append(label,results);
+    },{once:true});
+    return block;
+  }
+  function renderFile(file) {
+    detail.append(element("h3",file.path));
+    if (file.missing) {
+      detail.append(element("p","このファイルは SCIP 索引に含まれていないため、参照関係とテスト経路は不明です。"),
+        button("ソースを読む",() => showSource(file)));
+      return;
+    }
+    detail.append(element("p","参照元 "+file.incoming+" ファイル  ·  参照先 "+file.dependencies.length+
+      " ファイル"+(history ? "  ·  変更 "+file.changes+" 回" : ""),"review-stat"));
+    const actions = element("div",undefined,"review-actions");
+    const id = fileIds.get(file.path);
+    if (id != null) {
+      actions.append(button("ソースを読む",() => showSource(file)),
+        button("周辺の依存を3Dで見る",() => { dialog.close(); openFileDependencies(id); }));
+    }
+    const ids = functions.filter(id => symbols[id].site.path === file.path);
+    if (ids.length) actions.append(button("テスト経路を調べる",() => follow("functions",ids[0],file.path)));
+    detail.append(actions);
+    if (ids.length) {
+      const missing = ids.filter(gap).length;
+      const checks = scenarios ? "テストまたは API シナリオ" : "テスト";
+      detail.append(element("p",ids.length+" 関数のうち "+(ids.length-missing)+" 件から"+checks+"へ辿れます。"));
+    }
+    quality.fileActions(file.path,actions);
+    const cycle = cycles.find(group => group.files.includes(file.path));
+    if (cycle) detail.append(link("循環参照を見る（"+cycle.files.length+" ファイル）",() => follow("cycles",cycle)));
+    if (files.length > 1) detail.append(routePicker(file.path));
+    related("このファイルを参照",incoming.get(file.path),edge => relation(edge,edge.reference.path));
+    related("このファイルから参照",file.dependencies,edge => relation(edge,edge.definition.path));
+    related("よく一緒に変わるファイル",pairs.filter(pair => [pair.left,pair.right].includes(file.path)),
+      pair => link((pair.left === file.path ? pair.right : pair.left)+" · "+pair.shared+" 回",() => follow("pairs",pair)));
+  }
+  function renderCycle(group) {
+    detail.append(element("h3",group.files.length+" ファイル間の循環参照"),
+      element("p","参照元のコードと参照先の定義を順に辿ると、最初のファイルに戻ります。"));
+    cycleTrial(group);
+    for (const [index,edge] of group.example.entries()) {
+      detail.append(evidence(edge,(index+1)+"  "));
+    }
+    related("このグループの全ファイル",group.files,fileLink);
+  }
+  // Iterative DFS on the selected component. An edge to an ancestor
+  // witnesses a remaining cycle, even if the original loop has gone.
+  function remainingLoop(graph) {
+    const seen = new Set();
+    const active = new Map();
+    const stack = [];
+    function visit(path) {
+      seen.add(path);
+      active.set(path,stack.length);
+      stack.push({path,targets:graph.get(path).values()});
+    }
+    for (const start of graph.keys()) {
+      if (seen.has(start)) continue;
+      visit(start);
+      while (stack.length) {
+        const {path,targets} = stack.at(-1);
+        const {value:next,done} = targets.next();
+        if (done) {
+          active.delete(path);
+          stack.pop();
+        } else if (active.has(next)) {
+          return stack.slice(active.get(next)).map(node => node.path).concat(next);
+        } else if (!seen.has(next)) visit(next);
+      }
+    }
+    return [];
+  }
+  function cycleTrial(group) {
+    const trial = element("details",undefined,"review-trial");
+    const results = element("div");
+    const status = element("p");
+    status.setAttribute("role","status");
+    status.tabIndex = -1;
+    trial.append(element("summary","依存を外すと、循環は解消する？"),
+      element("p","矢印の向きの参照をすべて外した場合を、この組の中で試します。コードは変更されません。"),
+      status,results);
+    detail.append(trial);
+    const removed = [];
+    function update() {
+      const members = new Set(group.files);
+      const graph = new Map(group.files.map(path =>
+        [path,new Set(fileByPath.get(path).dependencies.map(edge => edge.definition.path).filter(to => members.has(to)))]));
+      for (const [from,to] of removed) graph.get(from).delete(to);
+      const loop = removed.length ? remainingLoop(graph) :
+        group.example.map(edge => edge.reference.path).concat(group.example.at(-1).definition.path);
+      status.textContent = !removed.length ? "例の経路から外す向きを選んでください。" :
+        loop.length ? "別の循環が残っています。続けて試せます。" : "この組の循環はすべて解消します。";
+      status.className = !removed.length ? "" : loop.length ? "review-warning" : "review-ok";
+      results.replaceChildren();
+      function row(from,to,label,action) {
+        const item = element("div",undefined,"review-trial-row");
+        const control = button(label,() => { action(); update(); status.focus(); });
+        control.setAttribute("aria-label",from+" → "+to+" を"+label);
+        item.append(element("code",from+" → "+to),control);
+        results.append(item);
+      }
+      for (let index=1; index<loop.length; index++) {
+        const from = loop[index-1], to = loop[index];
+        row(from,to,"外す",() => removed.push([from,to]));
+      }
+      if (removed.length) {
+        results.append(element("h4","外した依存  ·  "+removed.length));
+        removed.forEach(([from,to],index) => row(from,to,"戻す",() => removed.splice(index,1)));
+      }
+    }
+    trial.addEventListener("toggle",update,{once:true});
+  }
+  function symbolLink(other) {
+    const target = symbols[other];
+    if (functionIds.has(other)) return link(target.name,() => follow("functions",other));
+    const item = element("div");
+    item.append(element("code",target.test ?? target.name));
+    if (target.site) item.append(" ",source(target.site));
+    return item;
+  }
+  function renderFunction(id) {
+    const symbol = symbols[id];
+    detail.append(element("h3",symbol.name),source(symbol.site));
+    codeAt(symbol.site);
+    quality.functionSummary(id);
+    if (gap(id)) {
+      heading("テストやシナリオへの静的経路は見つかりません");
+      detail.append(element("p",measured(id) ?
+        "今回の実測ではテストから呼ばれました。実行トレースから CLI 起動や静的解析で追えない参照を確認できます。" :
+        "依存元を確認し、振る舞いを検証するテストがあるか調べてください。"+
+        (scenarios ? "" : " API シナリオを含めるには --scenarios を指定します。")));
+    }
+    function path(title,field) {
+      heading(title);
+      const steps = element("ol",undefined,"review-path");
+      let step = symbol;
+      while (step) {
+        const row = element("li");
+        row.append(element("code",step.test ?? step.name));
+        if (step.site) row.append(source(step.site));
+        steps.append(row);
+        if (field === "next_scenario" && step.scenario) {
+          steps.append(element("li",step.scenario,"review-ok"));
+        }
+        step = symbols[step[field]];
+      }
+      detail.append(steps);
+    }
+    if (hasTest(id)) path("最も近いテスト","next_test");
+    if (hasApi(id)) path("最も近い API シナリオ","next_scenario");
+    if (!dependencies) {
+      dependencies = new Map();
+      for (const [index,node] of symbols.entries()) {
+        for (const dependent of node.dependents) {
+          if (!functionIds.has(dependent)) continue;
+          if (!dependencies.has(dependent)) dependencies.set(dependent,[]);
+          dependencies.get(dependent).push(index);
+        }
+      }
+    }
+    quality.functionImpact(id);
+    related("直接の依存元",symbol.dependents,symbolLink);
+    related("直接の依存先",dependencies.get(id) ?? [],symbolLink);
+    detail.append(link("このファイルの依存関係を見る",() => follow("files",fileByPath.get(symbol.site.path))));
+  }
+  function renderPair(pair) {
+    const {left,right,shared,left_changes:a,right_changes:b,percent,examples} = pair;
+    detail.append(element("h3","同時変更 "+shared+" 回  ·  "+percent+"%"),
+      element("p","どちらかを変更した "+(a+b-shared)+" コミットのうち、両方を変更した割合です。"));
+    const bar = element("div",undefined,"review-bar");
+    bar.style.paddingLeft = (100*(a-shared)/(a+b-shared))+"%";
+    for (const value of [shared,b-shared]) {
+      const segment = element("span");
+      segment.style.flex = value;
+      bar.append(segment);
+    }
+    detail.append(bar,element("small","左のみ "+(a-shared)+" 回  ·  両方 "+shared+" 回  ·  右のみ "+(b-shared)+" 回"));
+    for (const [label,path,total] of [["左",left,a],["右",right,b]]) {
+      const row = element("div");
+      row.append(label+"  ",fileLink(path),"  変更 "+total+" 回");
+      detail.append(row);
+    }
+    heading("静的な参照との関係");
+    compareFiles(left,right,detail);
+    heading("一緒に変更したコミット");
+    detail.append(element("pre",examples.map(hash => "git show "+hash.slice(0,12)).join("\n"),"review-code"));
+  }
+  function renderDetail() {
+    detail.replaceChildren();
+    if (previous) detail.append(button("← 前の項目",goBack));
+    const spec = views[view];
+    if (spec.setup) {
+      const [title,body,example] = spec.setup;
+      detail.append(element("h3",title),element("p",body),element("pre",example,"review-code"));
+    } else if (view === "pairs" && !history) {
+      detail.append(element("h3","変更履歴を加える"),element("p","Git の履歴を使うと、直接参照がないファイルの間にも変更の偏りを探せます。"),
+        element("pre","cargo pion space --scip target/pion/index.scip --history 100","review-code"));
+    } else if (current == null) {
+      const empty = !spec.items.length && spec.empty ? spec.empty :
+        view === "cycles" && !cycles.length ? "解析できた範囲にファイル間の循環はありません。" :
+        view === "pairs" && !pairs.length ? "指定した履歴内で、同時変更が条件を満たす組はありません。" :
+        "条件に一致する項目がありません。";
+      detail.append(element("p",empty));
+    } else {
+      const render = spec.detail || ({files:renderFile,cycles:renderCycle,functions:renderFunction,pairs:renderPair})[view];
+      render(current);
+    }
+    detail.scrollTop = 0;
+  }
+})();
+</script>
