@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 use crate::change::RepoPath;
 use crate::records::Records;
 use crate::reference_syntax::{ReferenceKind, ReferenceSyntax};
-use crate::scip::{Index, Occurrence, Position, Range};
+use crate::scip::{Document, Index, Occurrence, Position, Range};
 use crate::workspace::{PackageName, WorkspaceGraph};
+
+pub mod insights;
 
 /// The identity of a definition across files and crates, as SCIP spells it:
 /// `rust-analyzer cargo <package> <version> <descriptors>`.
@@ -302,18 +304,27 @@ impl ReferenceGraph {
         level: SelectionLevel,
         read: impl Fn(&RepoPath) -> Option<String>,
     ) -> Self {
+        let documents = index.documents.iter().filter_map(|document| {
+            let path = graph.repo_path(&document.relative_path)?;
+            let package = graph.owner_of(&path)?;
+            Some((document, path, package))
+        });
+        Self::from_documents(documents, level, read)
+    }
+
+    /// Build the same reference graph for an already enumerated snapshot.
+    /// Space can supply its tracked files without resolving external crates.
+    pub fn from_documents<'a>(
+        documents: impl IntoIterator<Item = (&'a Document, RepoPath, &'a PackageName)>,
+        level: SelectionLevel,
+        read: impl Fn(&RepoPath) -> Option<String>,
+    ) -> Self {
         let mut built = Self {
             level,
             ..Self::default()
         };
         let mut receiver_inputs = BTreeMap::new();
-        for document in &index.documents {
-            let Some(path) = graph.repo_path(&document.relative_path) else {
-                continue;
-            };
-            let Some(package) = graph.owner_of(&path).cloned() else {
-                continue;
-            };
+        for (document, path, package) in documents {
             // Limit source reads to files that can supply a receiver.
             let needs_source = document.occurrences.iter().any(|o| {
                 o.enclosing.is_some()
@@ -329,7 +340,7 @@ impl ReferenceGraph {
                 .map(|source| ReferenceSyntax::parse(&source))
                 .unwrap_or_default();
             collect_receiver_inputs(&document.occurrences, &syntax, &mut receiver_inputs);
-            let file = built.add_document(&document.occurrences, &package, &syntax);
+            let file = built.add_document(&document.occurrences, package, &syntax);
             built.files.insert(path, file);
         }
         // Require a workspace definition. A foreign type such as String

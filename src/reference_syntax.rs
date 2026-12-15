@@ -1,7 +1,8 @@
 //! Syntax evidence for implicit trait calls, macros and OpenAPI registration.
 mod implementations;
+mod spans;
 
-use proc_macro2::{LineColumn, Span};
+use spans::range;
 use syn::visit::{self, Visit};
 use syn::{Expr, Ident, Pat, UseTree};
 
@@ -17,20 +18,6 @@ pub(crate) enum ReferenceKind {
     MetadataConsumer,
 }
 
-fn position(location: LineColumn) -> Position {
-    Position {
-        line: u32::try_from(location.line - 1).unwrap_or(u32::MAX),
-        column: u32::try_from(location.column).unwrap_or(u32::MAX),
-    }
-}
-
-fn range(start: Span, end: Span) -> Range {
-    Range {
-        start: position(start.start()),
-        end: position(end.end()),
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct ReferenceSyntax {
     spans: Vec<(Range, ReferenceKind)>,
@@ -43,7 +30,11 @@ impl ReferenceSyntax {
     pub(crate) fn parse(source: &str) -> Self {
         let mut syntax = Self::default();
         if let Ok(file) = syn::parse_file(source) {
-            implementations::collect(&file.items, &mut syntax);
+            implementations::collect(
+                &file.items,
+                &mut syntax.macro_impls,
+                &mut syntax.format_impls,
+            );
             syntax.imports_utoipa_routes = file
                 .items
                 .iter()
@@ -377,6 +368,36 @@ mod tests {
             }),
             ReferenceKind::Ordinary,
         );
+    }
+
+    #[test]
+    fn unqualified_route_registration_requires_the_matching_import() {
+        for (import, expected) in [
+            ("use utoipa_axum::routes;", ReferenceKind::Registration),
+            (
+                "use utoipa_axum::{router, routes};",
+                ReferenceKind::Registration,
+            ),
+            (
+                "use {other, utoipa_axum::routes};",
+                ReferenceKind::Registration,
+            ),
+            ("use utoipa_axum::router;", ReferenceKind::Ordinary),
+            ("use other::routes;", ReferenceKind::Ordinary),
+            (
+                "use utoipa_axum::routes as renamed;",
+                ReferenceKind::Ordinary,
+            ),
+            ("", ReferenceKind::Ordinary),
+        ] {
+            let call = "fn register() { router.routes(routes!(handler)); }";
+            let syntax = ReferenceSyntax::parse(&format!("{import}\n{call}"));
+            let at = Position {
+                line: 1,
+                column: call.find("handler").unwrap() as u32,
+            };
+            assert_eq!(syntax.kind(at), expected, "{import}");
+        }
     }
 
     #[test]

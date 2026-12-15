@@ -1,8 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+use pion::checks;
 use pion::scenario::ScenarioIssue;
-use pion::{PackageName, Reason, RepoPath, Selection, SymbolId, TestName, TestPlan};
+use pion::{
+    FallbackCause, PackageName, Reason, RepoPath, ScenarioReason, Selection, SymbolId, TestName,
+    TestPlan,
+};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -10,6 +14,7 @@ pub(crate) struct PlanReview<'a> {
     crates: Vec<CrateReview<'a>>,
     scenarios: Vec<ScenarioReview<'a>>,
     scenario_diagnostics: Vec<ScenarioDiagnosticReview<'a>>,
+    checks: Vec<CheckReview<'a>>,
     uncovered: &'a [RepoPath],
     whole_crates: usize,
     narrowed_tests: usize,
@@ -36,6 +41,15 @@ struct ScenarioReview<'a> {
 struct ScenarioDiagnosticReview<'a> {
     issue: String,
     scenarios: &'a BTreeSet<RepoPath>,
+}
+
+#[derive(Serialize)]
+struct CheckReview<'a> {
+    id: &'a str,
+    selected: bool,
+    invariant: Option<&'a str>,
+    inputs: &'a [checks::Input],
+    reasons: Vec<String>,
 }
 
 impl<'a> PlanReview<'a> {
@@ -66,7 +80,7 @@ impl<'a> PlanReview<'a> {
                     all,
                     tests,
                     test_paths: &planned.test_paths,
-                    reasons: reasons.into_iter().map(super::describe).collect(),
+                    reasons: reasons.into_iter().map(describe).collect(),
                     features: &planned.features,
                 }
             })
@@ -76,10 +90,23 @@ impl<'a> PlanReview<'a> {
             .iter()
             .map(|(path, reasons)| ScenarioReview {
                 path,
-                reasons: reasons.iter().map(super::describe_scenario).collect(),
+                reasons: reasons.iter().map(describe_scenario).collect(),
             })
             .collect();
+        let mut checks: Vec<_> = plan
+            .checks
+            .iter()
+            .map(|(id, decision)| CheckReview {
+                id,
+                selected: decision.selected,
+                invariant: decision.invariant.as_deref(),
+                inputs: &decision.inputs,
+                reasons: decision.reasons.iter().map(ToString::to_string).collect(),
+            })
+            .collect();
+        checks.sort_by_key(|check| !check.selected);
         Self {
+            checks,
             crates,
             scenarios,
             scenario_diagnostics: plan
@@ -106,6 +133,7 @@ impl<'a> PlanReview<'a> {
         const DIAGNOSTIC_LIMIT: usize = 10;
         const FILES_PER_DIAGNOSTIC: usize = 3;
         const FILE_LIMIT: usize = 20;
+        const CHECK_LIMIT: usize = 20;
         const REASON_LIMIT: usize = 3;
 
         let mut report = String::from("### Pion test plan\n\n");
@@ -237,6 +265,43 @@ impl<'a> PlanReview<'a> {
                 "diagnostic groups",
             );
         }
+        if !self.checks.is_empty() {
+            let selected = self.checks.iter().filter(|check| check.selected).count();
+            writeln!(
+                report,
+                "\n#### Verification checks · {selected} of {} selected\n",
+                self.checks.len()
+            )
+            .unwrap();
+            for check in self.checks.iter().take(CHECK_LIMIT) {
+                let status = if check.selected {
+                    "selected"
+                } else {
+                    "unchanged inputs"
+                };
+                writeln!(report, "- {} · {status}", code(check.id)).unwrap();
+                if let Some(invariant) = check.invariant {
+                    writeln!(report, "  - {}", code(invariant)).unwrap();
+                }
+                for reason in check.reasons.iter().take(REASON_LIMIT) {
+                    writeln!(report, "  - {}", code(reason)).unwrap();
+                }
+                if check.reasons.len() > REASON_LIMIT {
+                    writeln!(
+                        report,
+                        "  - {} more reasons in the saved plan",
+                        check.reasons.len() - REASON_LIMIT
+                    )
+                    .unwrap();
+                }
+            }
+            omitted(
+                &mut report,
+                self.checks.len(),
+                CHECK_LIMIT,
+                "verification checks",
+            );
+        }
         if !self.uncovered.is_empty() {
             report.push_str("\n#### Uncovered files\n\n");
             for path in self.uncovered.iter().take(FILE_LIMIT) {
@@ -253,7 +318,65 @@ impl<'a> PlanReview<'a> {
     }
 }
 
-fn describe_issue(issue: &ScenarioIssue) -> String {
+pub(super) fn describe_scenario(reason: &ScenarioReason) -> String {
+    match reason {
+        ScenarioReason::FileChanged => String::from("the scenario changed"),
+        ScenarioReason::Reaches { changed, handler } => format!("{handler} reaches {changed}"),
+        ScenarioReason::RouteRegistrationChanged { symbol } => {
+            format!("route registration changed: {symbol}")
+        }
+        ScenarioReason::CrateNotNarrowed { package } => {
+            format!("{package} runs all tests, so handlers were not traced")
+        }
+        ScenarioReason::Untraced { package } => {
+            format!("a request could not be tied to a handler, and {package} is affected")
+        }
+    }
+}
+
+pub(super) fn describe(reason: &Reason) -> String {
+    match reason {
+        Reason::FileChanged { path } => format!("changed: {path}"),
+        Reason::DependsOnCrate { package } => format!("depends on: {package}"),
+        Reason::DependsOnExternal {
+            name,
+            version,
+            features,
+        } if features.is_empty() => format!("depends on: {name} {version} (Cargo.lock)"),
+        Reason::DependsOnExternal {
+            name,
+            version,
+            features,
+        } => format!(
+            "depends on: {name} {version} (Cargo.lock), optional: enabled by feature {}",
+            features.join(", ")
+        ),
+        Reason::DependsOnWorkspaceDependency { name } => {
+            format!("workspace dependency changed: {name}")
+        }
+        Reason::Reaches { changed } => format!("reaches: {changed}"),
+        Reason::FellBack { cause } => match cause {
+            FallbackCause::WorkspaceGlobal { path } => {
+                format!("workspace-wide input changed: {path}")
+            }
+            FallbackCause::NotInIndex { path } => {
+                format!("could not match the Git line diff to the index: {path}")
+            }
+            FallbackCause::OutsideDefinitions { path, line } => {
+                format!("changed outside every definition: {path}:{line}")
+            }
+            FallbackCause::UnnamedTest { test } => format!("a reached test has no name: {test}"),
+            FallbackCause::NotRecorded { package } => {
+                format!("references were not recorded for: {package}")
+            }
+            FallbackCause::NoRunnableReferences => {
+                "a changed definition reached no runnable test or scenario".to_owned()
+            }
+        },
+    }
+}
+
+pub(super) fn describe_issue(issue: &ScenarioIssue) -> String {
     match issue {
         ScenarioIssue::NoHandler { method, path } => format!("no handler for {method} {path}"),
         ScenarioIssue::GraphqlFieldNotFound {

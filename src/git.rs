@@ -58,6 +58,61 @@ pub fn repository_root(dir: &Utf8Path) -> Result<Utf8PathBuf, GitError> {
     Ok(Utf8PathBuf::from(output.trim_end_matches('\n')))
 }
 
+/// An unborn branch has no revision. A failure to read the repository
+/// still propagates, so an unavailable checkout never looks empty.
+pub fn has_head(dir: &Utf8Path) -> Result<bool, GitError> {
+    Ok(!run(dir, &["rev-parse", "--revs-only", "HEAD"])?.is_empty())
+}
+
+/// Non-merge commits touching Rust files under this root, newest first.
+/// An extra NUL before each hash separates commits without reserving any
+/// character that could appear in a file name.
+pub(crate) fn rust_history(
+    root: &Utf8Path,
+    limit: u32,
+) -> Result<Vec<(String, Vec<RepoPath>)>, GitError> {
+    if !has_head(root)? {
+        return Ok(Vec::new());
+    }
+    let log = run(
+        root,
+        &[
+            "log",
+            "--no-merges",
+            "--no-renames",
+            "--no-show-signature",
+            "--no-color",
+            "--relative",
+            "--name-only",
+            "-z",
+            "--format=%x00%H",
+            &format!("--max-count={limit}"),
+            "--",
+            "*.rs",
+        ],
+    )?;
+    parse_history(&log)
+}
+
+fn parse_history(log: &str) -> Result<Vec<(String, Vec<RepoPath>)>, GitError> {
+    log.strip_prefix('\0')
+        .unwrap_or(log)
+        .split("\0\0")
+        .filter_map(|record| {
+            let (hash, names) = record.split_once("\0\n")?;
+            let paths = names
+                .split_terminator('\0')
+                .map(RepoPath::parse)
+                .collect::<Result<_, _>>();
+            Some(
+                paths
+                    .map(|paths| (hash.to_string(), paths))
+                    .map_err(GitError::from),
+            )
+        })
+        .collect()
+}
+
 /// The paths that differ between `base` and `head`.
 ///
 /// Without `head` the comparison is against the working tree, and files git
@@ -82,6 +137,77 @@ pub fn changed_paths(
         .filter(|path| !path.is_empty())
         .map(|path| RepoPath::parse(path).map_err(GitError::from))
         .collect()
+}
+
+/// Resolves declared inputs to Git-visible files or directories. A symlink
+/// or submodule does not resolve to its target through a path declaration.
+pub fn tracked_inputs(
+    repository: &Utf8Path,
+    head: Option<&Revision>,
+    paths: &BTreeSet<&RepoPath>,
+) -> Result<BTreeSet<RepoPath>, GitError> {
+    let names: Vec<_> = paths
+        .iter()
+        .map(|path| path.as_path().as_str())
+        .filter(|path| *path != ".")
+        .collect();
+    let mut found: BTreeSet<_> = paths
+        .iter()
+        .copied()
+        .filter(|path| path.as_path() == ".")
+        .cloned()
+        .collect();
+    if names.is_empty() {
+        return Ok(found);
+    }
+    if let Some(head) = head {
+        let mut args = vec![
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            "-r",
+            "-t",
+            "--full-tree",
+            &head.0,
+            "--",
+        ];
+        args.extend(names);
+        for entry in run(repository, &args)?.split('\0') {
+            if let Some((mode, path)) = entry.split_once('\t')
+                && matches!(mode.split(' ').next(), Some("100644" | "100755" | "040000"))
+            {
+                let path = RepoPath::parse(path)?;
+                if paths.contains(&path) {
+                    found.insert(path);
+                }
+            }
+        }
+    } else {
+        let mut args = vec!["--literal-pathspecs", "ls-files", "--stage", "-z", "--"];
+        args.extend(names);
+        let output = run(repository, &args)?;
+        for entry in output.split('\0') {
+            let Some((metadata, file)) = entry.split_once('\t') else {
+                continue;
+            };
+            let mut fields = metadata.split(' ');
+            if !matches!(fields.next(), Some("100644" | "100755"))
+                || fields.next_back() != Some("0")
+            {
+                continue;
+            }
+            for ancestor in Utf8Path::new(file)
+                .ancestors()
+                .filter(|path| !path.as_str().is_empty())
+            {
+                let path = RepoPath::parse(ancestor.as_str())?;
+                if paths.contains(&path) {
+                    found.insert(path);
+                }
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// Which revision's line numbers a change is expressed in.
@@ -313,6 +439,20 @@ fn run(dir: &Utf8Path, args: &[&str]) -> Result<String, GitError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_preserves_newlines_and_spaces_in_paths_across_commit_boundaries() {
+        let log = "\0abc\0\nfirst\nfile.rs\0other file.rs\0\0def\0\nsrc/last.rs\0";
+        let commits = parse_history(log).unwrap();
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].0, "abc");
+        assert_eq!(commits[0].1[0].to_string(), "first\nfile.rs");
+        assert_eq!(commits[0].1[1].to_string(), "other file.rs");
+        assert_eq!(commits[1].0, "def");
+        assert_eq!(commits[1].1[0].to_string(), "src/last.rs");
+        assert!(parse_history("").unwrap().is_empty());
+        assert!(parse_history("\0abc\0\n../outside.rs\0").is_err());
+    }
 
     const DIFF: &str = "\
 diff --git a/src/lib.rs b/src/lib.rs

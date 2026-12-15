@@ -56,11 +56,29 @@ impl WorkspaceGraph {
     /// Runs `cargo metadata` for the workspace that owns `manifest_path`.
     /// `repository` is the root that changed paths are relative to.
     pub fn load(manifest_path: &Utf8Path, repository: &Utf8Path) -> Result<Self, WorkspaceError> {
+        Self::load_relative_to(manifest_path, Some(repository))
+    }
+
+    /// Use workspace-relative paths for snapshots that have no Git diff.
+    pub fn load_workspace(manifest_path: &Utf8Path) -> Result<Self, WorkspaceError> {
+        Self::load_relative_to(manifest_path, None)
+    }
+
+    /// Absolute root returned by Cargo, including for a member manifest.
+    pub fn workspace_root(&self) -> &Utf8Path {
+        self.graph.workspace().root()
+    }
+
+    fn load_relative_to(
+        manifest_path: &Utf8Path,
+        repository: Option<&Utf8Path>,
+    ) -> Result<Self, WorkspaceError> {
         let mut command = MetadataCommand::new();
         command.manifest_path(manifest_path);
         let graph = command.build_graph()?;
 
         let workspace = graph.workspace().root();
+        let repository = repository.unwrap_or(workspace);
         let root = workspace
             .strip_prefix(repository)
             .map_err(|_| WorkspaceError::OutsideRepository {

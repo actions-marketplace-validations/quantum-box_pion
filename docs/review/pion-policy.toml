@@ -1,0 +1,24 @@
+# Paths are relative to Pion's Cargo workspace root. These rules are opt-in.
+[[rules]]
+id = "paths-independent-of-change-classification"
+from = "src/change/path.rs"
+deny = "src/change.rs"
+indirect = true
+
+[[rules]]
+id = "scip-independent-of-cargo"
+from = "src/scip.rs"
+deny = "src/workspace.rs"
+indirect = true
+
+[[rules]]
+id = "verification-inputs-independent-of-plan"
+from = "src/checks.rs"
+deny = "src/plan.rs"
+indirect = true
+
+[[rules]]
+id = "selection-independent-of-review"
+from = "src/plan.rs"
+deny = "src/quality.rs"
+indirect = true

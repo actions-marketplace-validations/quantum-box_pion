@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::change::{ChangeSet, FileKind, RepoPath};
+use crate::checks;
 use crate::git::ChangedLine;
 use crate::lockfile::LockChange;
 use crate::manifest::ManifestChange;
@@ -56,8 +57,8 @@ pub enum Reason {
 pub enum FallbackCause {
     /// A file that changes how every crate builds.
     WorkspaceGlobal { path: RepoPath },
-    /// The reference graph has no entry for the file: it is new, deleted, or
-    /// not compiled in the configuration the index was built for.
+    /// No matching pair of Git line changes and indexed file. For example,
+    /// an untracked file may be indexed but has no Git diff hunks.
     NotInIndex { path: RepoPath },
     /// A changed line is outside every definition: an import, an attribute,
     /// an `impl` header, a macro call. `line` is one-based.
@@ -111,7 +112,7 @@ pub enum ScenarioReason {
     Untraced { package: PackageName },
 }
 
-/// The tests to run for one [`ChangeSet`].
+/// The checks and tests to run for one [`ChangeSet`].
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TestPlan {
     /// Crates whose tests run. Crates not listed run nothing.
@@ -122,6 +123,9 @@ pub struct TestPlan {
     /// change did not select. Most affected scenarios come first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scenario_diagnostics: Vec<ScenarioDiagnostic>,
+    /// Decisions for every verification check in the manifest.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checks: BTreeMap<String, checks::Decision>,
     /// Changed files no rule covers. They select no test; a caller that gates
     /// a deployment on this plan should treat a non-empty list as a failure.
     pub uncovered: Vec<RepoPath>,
@@ -418,6 +422,7 @@ impl<'a> Planner<'a> {
             crates,
             scenarios,
             scenario_diagnostics: scenario::diagnostics(self.scenarios),
+            checks: BTreeMap::new(),
             uncovered,
         })
     }
@@ -732,7 +737,7 @@ impl TestPlan {
     /// The plan as GitHub Actions step outputs, so that one job can plan and
     /// every later job can read what it needs from `needs.<job>.outputs`:
     ///
-    /// - `any`: `true` when a test or scenario is selected.
+    /// - `any`: `true` when a test, scenario, or verification check is selected.
     /// - `packages`: the selected crates, as a JSON array.
     /// - `filtersets`: crate -> the nextest filterset for that crate.
     /// - `filterset`: one filterset for everything; empty when no test is
@@ -742,6 +747,7 @@ impl TestPlan {
     /// - `matrix`: `{"include":[{"package":…,"filterset":…,"features":[…]}]}`
     ///   for `strategy.matrix`.
     /// - `scenarios`: the selected scenario files, as a JSON array.
+    /// - `checks`: the selected verification check IDs, as a JSON array.
     /// - `uncovered`: changed files no rule covers, as a JSON array.
     ///
     /// Each value is on one line.
@@ -752,11 +758,18 @@ impl TestPlan {
             .map(|(package, plan)| (package, Self::crate_filterset(package, plan)))
             .collect();
         let include = self.matrix_include();
+        let checks: Vec<_> = self
+            .checks
+            .iter()
+            .filter(|(_, check)| check.selected)
+            .map(|(id, _)| id)
+            .collect();
         let json = |value: serde_json::Value| value.to_string();
         vec![
             (
                 "any",
-                (!self.crates.is_empty() || !self.scenarios.is_empty()).to_string(),
+                (!self.crates.is_empty() || !self.scenarios.is_empty() || !checks.is_empty())
+                    .to_string(),
             ),
             (
                 "packages",
@@ -770,6 +783,7 @@ impl TestPlan {
                 "scenarios",
                 json(serde_json::json!(self.scenarios.keys().collect::<Vec<_>>())),
             ),
+            ("checks", json(serde_json::json!(checks))),
             ("uncovered", json(serde_json::json!(self.uncovered))),
         ]
     }

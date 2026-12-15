@@ -107,6 +107,8 @@ canvas:active { cursor: grabbing; }
   padding: 4px 7px;
 }
 #scene-controls label { gap: 3px; font-size: .78rem; }
+#scene-controls #browse-insights { color: #cde5ff; border-color: #80b9ee80; background: #294c71a6; }
+#scene-controls #browse-insights:hover { background: #38618b; }
 #scene .filters { margin: 0; pointer-events: auto; }
 #change-file-label { grid-column: span 2; }
 #change-file-label:has(+ [hidden]) { grid-column: 1 / -1; }
@@ -178,6 +180,12 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 .source-line:target, .source-line.active { background: #263d5b; }
 .source-number { color: var(--muted); min-width: 4.8em; text-align: right; padding-right: 1em; user-select: none; }
 .source-line code { white-space: pre; }
+.source-line button.source-number {
+  font: inherit; border: 0; border-radius: 0; padding: 0 1em 0 0; color: #92e0c6;
+  background: transparent; text-decoration: underline; text-underline-offset: 3px;
+}
+.source-line button.source-number:hover { background: #27425c; color: white; }
+#source-review-hint { color: var(--muted); font-size: .88rem; margin-block: 5px; }
 #code-relations { margin-block: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
 #code-relations ul { list-style: none; border-left: 2px solid var(--border); padding-left: 12px; }
 #code-relations li { margin-block: 6px; }
@@ -202,6 +210,7 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 </div>
 <div id="scene-toolbar">
 <div class="scene-actions">
+<button id="browse-insights" type="button" aria-haspopup="dialog" aria-controls="insights">設計レビュー</button>
 <button id="browse-test-plan" type="button" aria-controls="test-plan-panel" aria-expanded="false" hidden>テスト計画</button>
 <button id="browse-details" type="button" aria-controls="details-panel" aria-expanded="false">クレート詳細</button>
 <button id="browse-source" type="button" aria-controls="source-panel" aria-expanded="false" disabled>ソースコード</button>
@@ -215,6 +224,10 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
   <p id="test-plan-totals"></p>
   <label id="test-plan-crate-label">選定したクレート<select id="test-plan-crate"></select></label>
   <div id="test-plan-crate-detail"></div>
+  <details id="test-plan-checks" hidden>
+    <summary id="test-plan-checks-title"></summary>
+    <ul id="test-plan-checks-list"></ul>
+  </details>
   <details id="test-plan-scenarios" hidden>
     <summary id="test-plan-scenarios-title"></summary>
     <ul id="test-plan-scenarios-list"></ul>
@@ -230,6 +243,7 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 </aside>
 <aside id="details-panel" class="map-panel" hidden><label id="route-label" hidden>経路の終点<select id="route"></select></label><div id="details"><h2>クレート詳細</h2><p>クレートを選ぶと、依存関係と定義ファイルを表示します。</p></div></aside>
 <section id="source-panel" class="map-panel" hidden>
+  <button id="back-to-insights" type="button" hidden>← 設計レビューに戻る</button>
   <h2 id="source-title" tabindex="-1">ソースコード</h2>
   <p id="source-status" role="status"></p>
   <div class="controls" id="source-controls" hidden>
@@ -247,6 +261,7 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
   </details>
   <p><button id="open-code-graph" type="button" disabled>選択したファイルを3Dで見る</button> <button id="source-file-dependencies" type="button" hidden>このファイルの依存を3Dで見る</button></p>
   <div id="source-path"></div>
+  <p id="source-review-hint" hidden>下線付きの行番号を選ぶと、関数の影響範囲を調べられます。</p>
   <pre id="source-lines" aria-label="行番号付きRustソース" tabindex="0" hidden></pre>
 </section>
 </div>
@@ -267,7 +282,7 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 <script>
 "use strict";
 const elements = Object.fromEntries(["group","search","crate","mode","kind","structure-view","route","route-label","legend","details","workspace"].map(id => [id, document.getElementById(id)]));
-const {nodes, edges, changed_rust_paths = [], dependency_changes = null} = JSON.parse(elements.workspace.textContent);
+const {nodes, edges, changed_rust_paths = [], dependency_changes = null, insights, repository_prefix = ""} = JSON.parse(elements.workspace.textContent);
 const groups = [...new Set(nodes.map(node => node.group))].sort();
 const colors = Object.fromEntries(groups.map((group,index) =>
   [group,"hsl("+((205+index*137.5)%360)+" 75% 73%)"]));
@@ -964,6 +979,7 @@ function setPanel(panel) {
 }
 function renderGraphMode() {
   const viewingCode = codeGraph !== null;
+  document.getElementById("browse-insights").hidden = viewingCode;
   crateFilters.hidden = viewingCode;
   browseDetails.hidden = viewingCode;
   browseSource.hidden = viewingCode;
@@ -975,6 +991,7 @@ function renderGraphMode() {
   draw();
 }
 document.addEventListener("keydown",event => {
+  if (document.getElementById("insights")?.open) return;
   if (event.key !== "Escape" || (!openPanel && !codeGraph)) return;
   event.preventDefault();
   if (codeGraph) closeCodeGraph();
@@ -984,6 +1001,13 @@ document.addEventListener("keydown",event => {
   }
 });
 const sourceUI = Object.fromEntries(["source-panel","source-title","source-status","source-controls","file-query","source-file","source-symbol","source-path","source-lines"].map(id => [id,document.getElementById(id)]));
+const sourceFunctions = new Map();
+for (const id of insights?.functions ?? []) {
+  const {path,line} = insights.symbols[id].site;
+  if (!sourceFunctions.has(path)) sourceFunctions.set(path,new Map());
+  const atLine = sourceFunctions.get(path);
+  atLine.set(line,atLine.has(line) ? null : id);
+}
 const sourcePayload = JSON.parse(document.getElementById("source-snapshot").textContent);
 browseDetails.onclick = () => setPanel(openPanel === "details" ? null : "details");
 browseSource.onclick = () => {
@@ -1022,13 +1046,64 @@ function planSymbol(value) {
   const [,,crate,,...descriptor] = value.split(" ");
   return crate+"::"+descriptor.join(" ");
 }
+function renderVerificationChecks(checks) {
+  if (!checks.length) return;
+  const selectedCount = checks.filter(check => check.selected).length;
+  document.getElementById("test-plan-checks").hidden = false;
+  document.getElementById("test-plan-checks-title").textContent =
+    "検証ジョブ "+selectedCount+" / "+checks.length+" 件を選定";
+  const list = document.getElementById("test-plan-checks-list");
+  const inputKinds = {implementation:"実装",specification:"仕様",model:"モデル",build:"ビルド構成"};
+  const locations = new Map();
+  for (const [index, files] of Object.entries(sourcePayload)) {
+    const manifest = nodes[index].path;
+    const crateDirectory = manifest.slice(0,manifest.lastIndexOf("/") + 1);
+    for (const path of Object.keys(files)) {
+      const repoPath = (repository_prefix ? repository_prefix+"/" : "")+crateDirectory+path;
+      locations.set(repoPath,{crate:Number(index),path,line:1});
+    }
+  }
+  for (const check of checks) {
+    const item = document.createElement("li");
+    const detail = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.append(planCode(check.id),check.selected ? " · 実行対象" : " · 入力に変更なし");
+    detail.append(summary);
+    if (check.invariant) detail.append(planCode(check.invariant));
+    if (check.reasons.length) detail.append(planList(check.reasons.map(planCode)));
+    if (check.inputs.length) {
+      const inputs = planList(check.inputs.map(input => {
+        const row = document.createElement("span");
+        row.append(inputKinds[input.kind]+" · ",planCode(input.path));
+        if (input.symbol) row.append(" · ",planCode(input.symbol));
+        const target = locations.get(input.path);
+        if (target) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "ソースを開く";
+          button.onclick = () => {
+            jumpToReference(target);
+            sourceUI["source-title"].focus({preventScroll:true});
+          };
+          row.append(" ",button);
+        }
+        return row;
+      }));
+      inputs.setAttribute("aria-label","検証ジョブの宣言された入力");
+      detail.append(inputs);
+    }
+    item.append(detail);
+    list.append(item);
+  }
+}
 function renderTestPlan() {
   if (!testPlan) return;
-  const {crates,scenarios,scenario_diagnostics,uncovered,whole_crates,narrowed_tests,traced_in_whole_crates} = testPlan;
+  const {crates,scenarios,scenario_diagnostics,checks,uncovered,whole_crates,narrowed_tests,traced_in_whole_crates} = testPlan;
   document.getElementById("test-plan-totals").textContent =
     crates.length+" クレート（全件実行 "+whole_crates+"） · 個別選定 "+narrowed_tests+
     " テスト · APIシナリオ "+scenarios.length+" 件 · 選定対象外 "+uncovered.length+" ファイル"+
     (traced_in_whole_crates ? " · 全件実行のうち参照を辿れたテスト "+traced_in_whole_crates+" 件" : "");
+  renderVerificationChecks(checks);
   const select = document.getElementById("test-plan-crate");
   document.getElementById("test-plan-crate-label").hidden = !crates.length;
   for (const [index, crate] of crates.entries()) {
@@ -1222,6 +1297,7 @@ function openSource(index) {
   sourceDependencyButton.hidden = true;
   sourceUI["source-lines"].hidden = true;
   sourceUI["source-path"].textContent = "";
+  document.getElementById("source-review-hint").hidden = true;
   sourceUI["file-query"].value = "";
   sourceFiles = {};
   declarations = [];
@@ -1265,6 +1341,8 @@ function renderFile() {
   sourceDependencyButton.hidden = !path || currentFileId() === undefined;
   dependencyButton.hidden = codeGraph !== null || sourceDependencyButton.hidden;
   sourceUI["source-path"].textContent = path ? nodes[sourceCrate].path.replace(/Cargo[.]toml$/,"") + path : "一致するファイルがありません。";
+  const atLine = sourceFunctions.get(sourceUI["source-path"].textContent);
+  document.getElementById("source-review-hint").hidden = !atLine;
   if (!path) return;
   const fragment = document.createDocumentFragment();
   sourceFiles[path].split("\n").forEach((line,index) => {
@@ -1272,10 +1350,18 @@ function renderFile() {
     const row = document.createElement("span");
     row.className = "source-line";
     row.id = "source-line-" + number;
-    const gutter = document.createElement("span");
+    const fn = atLine?.get(number);
+    const gutter = document.createElement(fn == null ? "span" : "button");
     gutter.className = "source-number";
     gutter.textContent = number;
-    gutter.setAttribute("aria-hidden","true");
+    if (fn == null) gutter.setAttribute("aria-hidden","true");
+    else {
+      gutter.type = "button";
+      gutter.dataset.reviewFunction = fn;
+      gutter.title = insights.symbols[fn].name+" の影響範囲を確認";
+      gutter.setAttribute("aria-label",number+" 行目 · "+gutter.title);
+      gutter.setAttribute("aria-haspopup","dialog");
+    }
     const code = document.createElement("code");
     code.textContent = line;
     row.append(gutter,code);
@@ -1727,5 +1813,6 @@ choose(greatestImpact);
 renderGraphMode();
 renderTestPlan();
 </script>
+__PION_INSIGHTS__
 </body>
 </html>

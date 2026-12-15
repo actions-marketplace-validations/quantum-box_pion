@@ -109,6 +109,25 @@ Run `cargo pion space` or pass a saved plan with `cargo pion space --plan plan.j
 Open `target/pion/space.html` to browse Cargo dependencies, trace paths between
 crates, and drill into files and references. [See the workspace map options](docs/usage.md#explore-a-workspace-in-3d).
 
+## Review dependencies and tests
+
+With a [source build](docs/usage.md#from-source), follow a function to its
+dependents, Rust tests and API scenarios. Find a test whose removal would
+leave functions without a known Rust test path. Inspect a cycle and try
+removing an edge without editing the code.
+
+```sh
+cargo pion index
+cargo pion insights --scip target/pion/index.scip --history 100
+cargo pion space --scip target/pion/index.scip --history 100
+```
+
+Open **設計レビュー** in Pion Space, or select an underlined line number in
+the source viewer. The [review guide](docs/usage.md#review-dependencies-and-tests)
+explains the views. [Reviewing a change](docs/quality.md) adds architecture
+rules, earlier snapshots, mutation results, runtime calls and verification
+jobs. Only the explicit experiment commands run the test suite.
+
 ## Checking the selection
 
 In an earlier benchmark across 300 sampled lines in a 172-crate workspace, the median
