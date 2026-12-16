@@ -15,6 +15,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#vision">Vision</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
+  <a href="https://planetlibrary.txcloud.app/public/quantumbox/pion">日本語ガイド</a> ·
   <a href="docs/roadmap.md">ロードマップ</a> ·
   <a href="docs/ci.md">GitHub Actions</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
