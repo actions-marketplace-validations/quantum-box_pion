@@ -130,6 +130,14 @@ impl Trial {
         &self.dir
     }
 
+    /// Fresh checkout for a tool that needs to compare its own edits to the
+    /// original inputs. The immutable snapshot is never used as a build tree.
+    pub fn checkout(&self, number: u32) -> Result<Utf8PathBuf, Failure> {
+        let work = self.dir.join(format!("candidate-{number}"));
+        self.copy(&self.dir.join("snapshot"), &work)?;
+        Ok(work)
+    }
+
     fn copy(&self, root: &Utf8Path, dest: &Utf8Path) -> Result<(), Failure> {
         for file in &self.files {
             let copy = dest.join(file.as_path());
@@ -235,7 +243,7 @@ impl Trial {
     }
 }
 
-fn wait_for_trial(
+pub(super) fn wait_for_trial(
     mut child: Child,
     start: Instant,
     timeout: Duration,

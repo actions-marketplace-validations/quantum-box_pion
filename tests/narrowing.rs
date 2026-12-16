@@ -301,6 +301,30 @@ fn screen_is_embedded(){assert!(SCREEN.contains("review"));}
     assert_eq!(edits[1]["original"], ">");
     assert_eq!(edits[1]["replacement"], ">=");
     assert_eq!(edits[1]["outcome"], "survived");
+    // The original fixture intentionally omits equality. Add a single
+    // assertion in this copy and require the very same mutation to die.
+    let assertion = "assert!(!Token { age: 1 }.is_expired());";
+    let protected = before.replace(
+        assertion,
+        &format!("{assertion}\n        assert!(!Token {{ age: LIMIT }}.is_expired());"),
+    );
+    assert_ne!(protected, before);
+    fs::write(&token, protected).unwrap();
+    let protected_report = invoke(
+        "mutate",
+        &["--execute", "--deny-survivors", "core/src/token.rs:9"],
+        0,
+    );
+    assert_eq!(protected_report["baseline_tests"], report["baseline_tests"]);
+    let detected = &protected_report["mutations"][0];
+    assert_eq!(detected["outcome"], "killed");
+    assert!(
+        detected["failed_tests"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("token_roundtrip")
+    );
+    fs::write(&token, &before).unwrap();
     fs::write(dir.join("mutations.json"), report.to_string()).unwrap();
     let trace = invoke("trace", &[], 0);
     assert_eq!(trace["baseline_tests"], 7);
@@ -318,6 +342,17 @@ id="token-to-root"
 from="core/src/token.rs"
 deny="core/src/lib.rs"
 indirect=true
+"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("decisions.toml"),
+        r#"
+[[groups]]
+id="expiry"
+label="期限判定"
+reason="トークンを検査する"
+members=[{path="core/src/token.rs"}]
 "#,
     )
     .unwrap();
@@ -614,6 +649,8 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
                 "core/scenarios",
                 "--policy",
                 "policy.toml",
+                "--responsibilities",
+                "decisions.toml",
                 "--checks",
                 "checks.toml",
                 "--check-results",
@@ -697,7 +734,16 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
             .unwrap()
             .contains("new.rs")
     );
-    assert!(space.arg("--include-untracked").status().unwrap().success());
+    // Exercise the typed plan and the review in the same generated page.
+    let plan = Fixture::load().plan_edit("core/src/token.rs", "self.age > LIMIT");
+    fs::write(dir.join("plan.json"), serde_json::to_vec(&plan).unwrap()).unwrap();
+    assert!(
+        space
+            .args(["--include-untracked", "--plan", "plan.json"])
+            .status()
+            .unwrap()
+            .success()
+    );
     let html = fs::read_to_string(dir.join("space.html")).unwrap();
     // Embedded JSON can be correct even when the entire interactive review
     // was lost. Check the generated markup, including the trigger and body.
@@ -715,11 +761,20 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
         assert!(body.contains(&format!(r#"id="{control}""#)), "{control}");
     }
     assert!(
-        html.contains("function pionQuality("),
+        html.contains("function buildWorkspaceFileGraph(")
+            && html.contains("function pionInsights(")
+            && html.contains("function pionQuality(")
+            && html.contains("function pionDesign(")
+            && html.contains("function pionSimilarity("),
         "review scripts must be embedded"
     );
     for view in [
         "files",
+        "modules",
+        "similarity",
+        "resources",
+        "connections",
+        "groups",
         "cycles",
         "functions",
         "pairs",
@@ -734,10 +789,24 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
     ] {
         assert!(body.contains(&format!(r#"data-view="{view}""#)), "{view}");
     }
-    assert!(script.contains("<script>") && script.contains("browse-insights"));
+    assert!(script.contains("<script>") && script.contains("pionInsights();"));
     if let Some(output) = std::env::var_os("PION_SPACE_SMOKE_HTML") {
         let (page, end) = html.rsplit_once("</body>").expect("HTML body");
-        let probe = include_str!("browser/space.js");
+        let result = Command::new("node")
+            .args([
+                "--experimental-strip-types",
+                "scripts/compile-space.mts",
+                "-",
+                "tests/browser/space.ts",
+            ])
+            .output()
+            .expect("compile the browser test");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let probe = String::from_utf8(result.stdout).unwrap();
         fs::write(
             output,
             format!("{page}<script>{probe}</script></body>{end}"),
@@ -746,6 +815,17 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
     }
     let workspace = embedded(&html, "workspace");
     assert_eq!(workspace["insights"], report);
+    let plan = embedded(&html, "pion-test-plan");
+    assert_eq!(plan["narrowed_tests"], 2);
+    assert_eq!(
+        plan["scenarios"][0]["path"],
+        "api/tests/scenarios/sign_in.yaml"
+    );
+    assert!(
+        report["quality"]["similarity"]["pairs"]
+            .as_array()
+            .is_some_and(|pairs| !pairs.is_empty())
+    );
     assert_eq!(workspace["changed_rust_paths"].as_array().unwrap().len(), 6);
     let sources = embedded(&html, "source-snapshot");
     assert_eq!(sources["0"]["src/new.rs"], json!("// new </script> source"));

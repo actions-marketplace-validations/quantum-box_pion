@@ -4,6 +4,8 @@
 id = "design-review-ui"
 invariant = "生成した画面で設計レビューを開き、テスト経路からソースへ移動して元の選択に戻れる。"
 inputs = [
+  { kind = "implementation", path = "src/similarity.rs" },
+  { kind = "implementation", path = "src/similarity" },
   { kind = "implementation", path = "src/space.rs", symbol = "cargo-pion::space::write()" },
   { kind = "implementation", path = "src/space.html" },
   { kind = "implementation", path = "src/space" },
@@ -13,7 +15,14 @@ inputs = [
   { kind = "specification", path = "docs/design.md" },
   { kind = "build", path = "tests/narrowing.rs" },
   { kind = "build", path = "tests/checks.rs" },
-  { kind = "build", path = "tests/browser/space.js" },
+  { kind = "build", path = "tests/browser/space.ts", renamed_from = "tests/browser/space.js" },
+  { kind = "build", path = "build.rs" },
+  { kind = "build", path = "scripts/compile-space.mts" },
+  { kind = "build", path = "scripts/check-space.mts" },
+  { kind = "build", path = "scripts/tsconfig.json" },
+  { kind = "build", path = "tsconfig.json" },
+  { kind = "build", path = "package.json" },
+  { kind = "build", path = "package-lock.json" },
   { kind = "build", path = ".github/workflows/ci.yml" },
 ]
 
@@ -33,7 +42,63 @@ invariant = "検証入力の変更や欠落を検出し、宣言から判断で�
 inputs = [
   { kind = "implementation", path = "src/checks.rs", symbol = "cargo-pion::checks::Manifest::select()" },
   { kind = "implementation", path = "src/git.rs" },
+  { kind = "implementation", path = "src/selection.rs" },
   { kind = "implementation", path = "src/main.rs", symbol = "cargo-pion::select_checks()" },
   { kind = "specification", path = "docs/usage.md" },
   { kind = "build", path = "tests/checks.rs" },
+]
+
+[[checks]]
+id = "design-regressions"
+invariant = "変更の前後で同じ関数を対応づけ、最後のテスト経路、依存ルール、検証入力の喪失を検出する。"
+inputs = [
+  { kind = "implementation", path = "src/similarity.rs" },
+  { kind = "implementation", path = "src/similarity" },
+  { kind = "implementation", path = "src/comparison.rs" },
+  { kind = "implementation", path = "src/source.rs" },
+  { kind = "implementation", path = "src/source" },
+  { kind = "implementation", path = "src/symbols" },
+  { kind = "implementation", path = "src/quality.rs" },
+  { kind = "implementation", path = "src/insights.rs" },
+  { kind = "implementation", path = "src/insights/near.rs" },
+  { kind = "implementation", path = "src/design.rs" },
+  { kind = "implementation", path = "src/design" },
+  { kind = "implementation", path = "src/timeline.rs" },
+  { kind = "implementation", path = "src/timeline" },
+  { kind = "specification", path = "docs/quality.md" },
+  { kind = "build", path = "tests/design.rs" },
+  { kind = "build", path = "tests/similarity.rs" },
+  { kind = "build", path = "tests/comparison.rs" },
+  { kind = "build", path = "scripts/pion-design-report.py" },
+]
+
+[[checks]]
+id = "focused-verification"
+invariant = "対象テストの実行を確認し、全件照合で見つかった失敗を報告する。未実行の外部検証を合格扱いしない。"
+inputs = [
+  { kind = "implementation", path = "src/selection.rs" },
+  { kind = "implementation", path = "src/similarity/sparse.rs" },
+  { kind = "implementation", path = "src/verify.rs" },
+  { kind = "implementation", path = "src/verify" },
+  { kind = "implementation", path = "src/audit.rs" },
+  { kind = "implementation", path = "src/reuse.rs" },
+  { kind = "implementation", path = "src/indexing.rs" },
+  { kind = "implementation", path = "src/process.rs" },
+  { kind = "specification", path = "docs/verify.md" },
+  { kind = "build", path = "scripts/pion-feedback.py" },
+  { kind = "build", path = "tests/verify.rs" },
+]
+
+[[checks]]
+id = "improvement-evidence"
+invariant = "指定した範囲で測定値が改善し、設計比較と全件照合を含む検証に通った場合だけパッチを出力する。"
+inputs = [
+  { kind = "implementation", path = "src/agent.rs" },
+  { kind = "implementation", path = "src/improve.rs" },
+  { kind = "implementation", path = "src/improve" },
+  { kind = "implementation", path = "src/verify" },
+  { kind = "implementation", path = "src/experiment.rs" },
+  { kind = "implementation", path = "src/process.rs" },
+  { kind = "specification", path = "docs/agent.md" },
+  { kind = "build", path = "tests/improve.rs" },
 ]

@@ -1,6 +1,7 @@
 //! CLI and Space share one report. Text previews are bounded, while JSON
 //! preserves the links between symbols for a reviewer to follow.
 
+mod near;
 mod text;
 use std::process::ExitCode;
 
@@ -33,6 +34,10 @@ pub(super) struct Args {
     history: Option<u32>,
     #[command(flatten)]
     quality: Options,
+    #[command(flatten)]
+    similarity: near::Query,
+    #[command(flatten)]
+    agent: crate::agent::AgentOptions,
     /// Exit with code 2 for any policy violation
     #[arg(long, requires = "policy")]
     deny_violations: bool,
@@ -42,10 +47,13 @@ pub(super) struct Args {
     /// Exit with code 2 if a matched function loses its last Rust test path
     #[arg(long, requires = "snapshot")]
     deny_lost_tests: bool,
+    /// Fail on design regressions or no comparable source-backed functions.
+    #[arg(long, requires = "snapshot")]
+    deny_regressions: bool,
     /// Exit with code 2 after reporting any file dependency cycles
     #[arg(long)]
     deny_cycles: bool,
-    /// Maximum rows per section of text output
+    /// Maximum rows per section of text output or neighbors in a focused search
     #[arg(long, default_value_t = 10)]
     limit: usize,
     /// Print a summary or the complete machine-readable graph
@@ -57,16 +65,20 @@ pub(super) struct Args {
 enum Format {
     Text,
     Json,
+    /// A scoped JSON review packet, or validated proposals with --agent
+    Agent,
 }
 
-pub(super) fn run(args: &Args) -> Result<ExitCode, Failure> {
-    let manifest = args.manifest_path.canonicalize_utf8()?;
-    let metadata = Catalog::load(&manifest)?;
+fn load_symbols(
+    args: &Args,
+    metadata: &Catalog,
+    manifest: &camino::Utf8Path,
+) -> Result<ReferenceGraph, Failure> {
     let root = &metadata.workspace_root;
-    let symbols = if let Some(dir) = &args.refs {
+    Ok(if let Some(dir) = &args.refs {
         // A failed compilation can leave JSON from the previous build.
         // Such a package cannot establish a cycle or a test path.
-        let graph = WorkspaceGraph::load_workspace(&manifest)?;
+        let graph = WorkspaceGraph::load_workspace(manifest)?;
         let mut records = records::read_directory(dir)?;
         records.crates.retain(|record| {
             !records.unrecorded.contains(&record.package)
@@ -88,7 +100,17 @@ pub(super) fn run(args: &Args) -> Result<ExitCode, Failure> {
         ReferenceGraph::from_documents(documents, SelectionLevel::All, |path| {
             std::fs::read_to_string(root.join(path.as_path())).ok()
         })
-    };
+    })
+}
+
+pub(super) fn run(args: &Args) -> Result<ExitCode, Failure> {
+    if args.agent.requested() && !matches!(args.format, Format::Agent) {
+        return Err("--agent, --focus and --include-code require --format agent".into());
+    }
+    let manifest = args.manifest_path.canonicalize_utf8()?;
+    let metadata = Catalog::load(&manifest)?;
+    let root = &metadata.workspace_root;
+    let symbols = load_symbols(args, &metadata, &manifest)?;
     if symbols.paths().next().is_none() {
         return Err(
             "no indexed files matched this workspace; check the manifest and reference data".into(),
@@ -100,25 +122,47 @@ pub(super) fn run(args: &Args) -> Result<ExitCode, Failure> {
         &args.scenario_dirs,
         args.history,
         &args.quality,
+        !args.similarity.requested(),
         || Ok(WorkspaceGraph::load_workspace(&manifest)?),
     )?;
+    if args.similarity.requested() {
+        if matches!(args.format, Format::Agent) {
+            return Err("--near requires text or JSON output".into());
+        }
+        args.similarity
+            .print(&report, matches!(args.format, Format::Json), args.limit)?;
+        return Ok(status(args, &report));
+    }
     match args.format {
         Format::Text => text::print(&report, args.limit),
         Format::Json => say!("{}", serde_json::to_string_pretty(&report)?),
+        Format::Agent => crate::agent::run(&args.agent, &report, root)?,
     }
+    Ok(status(args, &report))
+}
+
+fn status(args: &Args, report: &Review) -> ExitCode {
     let delta = report
         .quality
         .timeline
         .last()
         .and_then(|s| s.delta.as_ref());
-    if args.deny_new_cycles && delta.is_some_and(|d| !d.added_cycles.is_empty())
-        || args.deny_lost_tests && delta.is_some_and(|d| !d.lost_tests.is_empty())
-        || args.deny_cycles && !report.graph.cycles.is_empty()
+    if args.deny_cycles && !report.graph.cycles.is_empty()
         || args.deny_violations && report.quality.rules.iter().any(|rule| rule.violations > 0)
     {
-        return Ok(ExitCode::from(2));
+        return ExitCode::from(2);
     }
-    Ok(ExitCode::SUCCESS)
+    comparison_status(args, delta)
+}
+
+fn comparison_status(args: &Args, delta: Option<&crate::timeline::Delta>) -> ExitCode {
+    if args.deny_new_cycles && delta.is_some_and(|d| !d.added_cycles.is_empty())
+        || args.deny_regressions && delta.is_none_or(|d| d.blocks_regression_check())
+        || args.deny_lost_tests && delta.is_some_and(|d| !d.lost_tests.is_empty())
+    {
+        return ExitCode::from(2);
+    }
+    ExitCode::SUCCESS
 }
 
 pub(super) fn analyze(
@@ -127,6 +171,7 @@ pub(super) fn analyze(
     dirs: &[Utf8PathBuf],
     history: Option<u32>,
     options: &Options,
+    overview: bool,
     workspace: impl FnOnce() -> Result<WorkspaceGraph, Failure>,
 ) -> Result<Review, Failure> {
     let root = &metadata.workspace_root;
@@ -141,9 +186,13 @@ pub(super) fn analyze(
     // Repeated or nested directories can cover the same scenario.
     scenarios.sort_by(|a, b| a.path.cmp(&b.path));
     scenarios.dedup_by(|a, b| a.path == b.path);
-    let mut report = symbols.insights(&scenarios);
+    let (mut report, lookup) = symbols.insights_with_lookup(&scenarios);
     if let Some(limit) = history {
         report.add_history(root, limit)?;
     }
-    Review::new(report, metadata, options)
+    let mut review = Review::new(report, metadata, options, &lookup)?;
+    if overview {
+        review.quality.similarity.neighborhoods(&review.graph);
+    }
+    Ok(review)
 }

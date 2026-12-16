@@ -70,7 +70,16 @@ start under another toolchain, which makes every cargo command fail,
 
 ### From source
 
-Building the CLI requires Rust 1.98 or later.
+Building the CLI requires Rust 1.98 or later and Node.js 22.13 or later
+on the build machine (CI uses Node.js 24). Cargo uses Node's built-in
+TypeScript support to embed the offline map. It does not run npm or
+download any browser packages. The installed CLI and the standalone
+page work without Node.js.
+
+To try the version in your current checkout, use `cargo install --locked --path .` or run
+`cargo build --locked --bin cargo-pion` and substitute
+`target/debug/cargo-pion pion` for `cargo pion` from the checkout root.
+To install the version on the public default branch, run
 
 ```bash
 cargo install --locked --git https://github.com/quantum-box/pion cargo-pion
@@ -99,6 +108,15 @@ cargo pion plan --base origin/main --scip target/pion/index.scip \
 
 # Run the selected tests with nextest
 cargo pion run --base origin/main --scip target/pion/index.scip -- --no-fail-fast
+```
+
+To preview a staged plan and run just the selected tests with Cargo, use
+[`verify`](verify.md). It supports the same reference inputs, checks and
+scenarios as `plan`. The selected and deferred jobs are both visible.
+
+```bash
+cargo pion verify --base HEAD --scip target/pion/index.scip
+cargo pion verify --base HEAD --scip target/pion/index.scip --stage test --execute
 ```
 
 ## Reuse an index in CI
@@ -351,6 +369,13 @@ manifest, workspace-wide build inputs, and paths left uncovered by either
 the test plan or the manifest select every registered check. Declare files
 that affect the verifier, including its invocation and build configuration.
 
+When renaming a build file, declare its previous path on the new input
+for one comparison. For example, use
+`{ kind = "build", path = "ci/check.ts", renamed_from = "ci/check.old" }`.
+Selection uses the current path. [Design review](quality.md#compare-revisions)
+records a verified move for inspection. You can drop `renamed_from` once
+the baseline includes the new path.
+
 When planning for an explicit `--head`, check out that revision for Cargo
 metadata. Pion reads in-repository manifests and checks declared path
 availability in that commit. A manifest passed from outside the repository
@@ -402,6 +427,13 @@ ignore rules. The page loads offline and contains source code, so share it
 only with people who can access that code.
 
 ## Review dependencies and tests
+
+To compare the working tree with a trusted commit in one step, run
+[`cargo pion review --base HEAD`](quality.md#review-the-working-tree-against-git).
+See [design measurements](quality.md#read-cohesion-and-coupling) for
+function groups, shared state, responsibilities and data flow evidence.
+The [agent guide](agent.md) explains `--format agent`, `--suggestions`,
+`--responsibilities` and `improve`.
 
 Use a [source build](#from-source) and a fresh index of the same workspace.
 `insights` examines indexed code even when the working tree is clean. It

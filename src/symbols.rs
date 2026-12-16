@@ -207,6 +207,8 @@ pub struct ReferenceGraph {
     callables: BTreeMap<String, BTreeSet<SymbolId>>,
     /// Crates the graph knows it is missing records for.
     unrecorded: BTreeSet<PackageName>,
+    /// rustc's CharPos counts characters. rust-analyzer's SCIP columns count bytes.
+    character_columns: bool,
 }
 
 /// Weakest reference evidence to keep for a verified body-only patch.
@@ -288,6 +290,14 @@ impl<'a> ReferenceReach<'a> {
 }
 
 impl ReferenceGraph {
+    /// Direct (user, referenced definition) edges in the selection graph.
+    /// This does not expand paths or expose private compiler records.
+    pub fn reference_edges(&self) -> impl Iterator<Item = (&SymbolId, &SymbolId)> {
+        self.dependents
+            .iter()
+            .flat_map(|(target, users)| users.iter().map(move |user| (user, target)))
+    }
+
     pub(crate) fn selection_level(&self) -> SelectionLevel {
         self.level
     }
@@ -364,6 +374,7 @@ impl ReferenceGraph {
     /// of the workspace `graph` describes (see [`crate::records`]).
     pub fn from_records(records: &Records, graph: &WorkspaceGraph) -> Self {
         let mut built = Self {
+            character_columns: true,
             unrecorded: records
                 .unrecorded
                 .iter()
@@ -735,6 +746,16 @@ impl ReferenceGraph {
 
     pub fn test(&self, symbol: &SymbolId) -> Option<&TestCase> {
         self.tests.get(symbol)
+    }
+
+    /// All source locations of indexed tests. Same-name tests may belong
+    /// to different Cargo targets and must not be narrowed by name alone.
+    pub fn test_locations(&self) -> impl Iterator<Item = (&RepoPath, &TestCase)> {
+        self.files.iter().flat_map(move |(path, file)| {
+            file.definitions.iter().filter_map(move |definition| {
+                self.tests.get(&definition.symbol).map(|case| (path, case))
+            })
+        })
     }
 
     /// Every definition a change to `changed` can affect, the changed ones

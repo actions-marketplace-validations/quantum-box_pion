@@ -143,7 +143,37 @@ fn space_offers_the_design_review_and_index_instructions_without_an_index() {
     assert!(dialog.contains(r#"id="insights-start""#));
     assert!(dialog.contains("cargo pion index"));
     assert!(dialog.contains("cargo pion space --scip"));
-    assert!(html.contains("function pionQuality("));
+    // Keep the fast check useful when SCIP indexing is too expensive
+    // for a local iteration. The browser test also exercises these views.
+    let script_body = html
+        .split_once("<script>")
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    assert!(
+        script_body.contains("pionInsights();") && script_body.contains("browse-insights"),
+        "missing review wiring"
+    );
+    for script in [
+        "buildWorkspaceFileGraph",
+        "pionInsights",
+        "pionQuality",
+        "pionDesign",
+        "pionSimilarity",
+    ] {
+        assert!(
+            script_body.contains(&format!("function {script}(")),
+            "missing {script}"
+        );
+    }
+    for view in ["modules", "similarity", "functions"] {
+        assert!(
+            dialog.contains(&format!(r#"data-view="{view}""#)),
+            "missing {view} tab"
+        );
+    }
     assert!(!html.contains("dataset.pionReview"));
 }
 
@@ -361,4 +391,34 @@ fn names(){assert_eq!(full_name(),"onetwo");}"#;
     assert!(!result.status.success());
     assert!(result.stdout.is_empty());
     assert!(String::from_utf8_lossy(&result.stderr).contains("unmodified workspace"));
+}
+
+#[test]
+fn build_file_moves_are_one_to_one_and_do_not_expand_selection_inputs() {
+    use pion::checks::Manifest;
+    let parse =
+        |inputs: &str| Manifest::parse(&format!("[[checks]]\nid='page'\ninputs=[{inputs}]"));
+    let moved = "{kind='build',path='new',renamed_from='old'}";
+    let job = parse(moved).unwrap();
+    assert_eq!(
+        job.paths()
+            .into_iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["new"]
+    );
+    for invalid in [
+        "{kind='model',path='new',renamed_from='old'}",
+        "{kind='build',path='./old',renamed_from='old'}",
+        "{kind='build',path='new',renamed_from='../old'}",
+    ] {
+        assert!(parse(invalid).is_err(), "{invalid}");
+    }
+    for extra in [
+        "{kind='build',path='other',renamed_from='./old'}",
+        "{kind='build',path='./new',renamed_from='other'}",
+        "{kind='build',path='other',renamed_from='new'}",
+    ] {
+        assert!(parse(&format!("{moved},{extra}")).is_err(), "{extra}");
+    }
 }

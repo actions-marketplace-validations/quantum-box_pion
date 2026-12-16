@@ -11,6 +11,9 @@ use syn::visit::{self, Visit};
 use syn::{BinOp, Expr, ExprLit, Lit, LitStr, Macro, Token};
 
 use crate::catalog::Package;
+mod arguments;
+pub use arguments::macro_arguments;
+pub mod facts;
 
 #[derive(Debug, Default)]
 pub struct Source {
@@ -20,8 +23,32 @@ pub struct Source {
     pub commands: Vec<std::ops::Range<usize>>,
 }
 
+impl Source {
+    /// syn reports character columns. Align with the producer of the reference
+    /// records before using a precise position to join a field and its definition.
+    pub fn align_fields(mut self, text: &str, byte_columns: bool) -> Self {
+        if byte_columns && !text.is_ascii() {
+            let lines: Vec<_> = text.lines().collect();
+            for field in self.routines.iter_mut().flat_map(|r| &mut r.facts.accesses) {
+                if let Some(line) = lines.get(field.at.line as usize) {
+                    field.at.column = line
+                        .char_indices()
+                        .nth(field.at.column as usize)
+                        .map_or(line.len(), |(offset, _)| offset)
+                        as u32;
+                }
+            }
+        }
+        self
+    }
+}
+
 #[derive(Debug)]
 pub struct Routine {
+    pub facts: facts::Facts,
+    /// Byte offsets inside the two braces, excluding the signature and neighbours.
+    pub body: std::ops::Range<usize>,
+    pub declaration: std::ops::Range<usize>,
     pub line: u32,
     pub start: u32,
     pub end: u32,
@@ -177,12 +204,39 @@ fn is_test(attrs: &[syn::Attribute]) -> bool {
 }
 
 impl Reader<'_> {
-    fn routine(&mut self, attrs: &[syn::Attribute], sig: &syn::Signature, block: &syn::Block) {
+    fn record_command(&mut self, call: &syn::ExprCall) {
+        if self.test_code
+            && let Expr::Path(function) = &*call.func
+        {
+            let segments = &function.path.segments;
+            let is = |parts: &[&str]| {
+                segments.len() == parts.len()
+                    && segments.iter().zip(parts).all(|(s, name)| s.ident == *name)
+            };
+            if is(&["std", "process", "Command", "new"])
+                || self.imports_command && is(&["Command", "new"])
+            {
+                self.result.commands.push(call.span().byte_range());
+            }
+        }
+    }
+    fn routine(
+        &mut self,
+        attrs: &[syn::Attribute],
+        vis: Option<&syn::Visibility>,
+        sig: &syn::Signature,
+        block: &syn::Block,
+    ) {
         let outer = self.current;
         let old_test = self.test_code;
         self.test_code |= test_attributes(attrs);
         self.current = Some(self.result.routines.len());
         self.result.routines.push(Routine {
+            facts: facts::Facts::new(vis, sig, block),
+            declaration: sig.span().byte_range().start
+                ..block.brace_token.span.close().byte_range().end,
+            body: block.brace_token.span.open().byte_range().end
+                ..block.brace_token.span.close().byte_range().start,
             name: sig.ident.to_string(),
             start: attrs
                 .first()
@@ -303,37 +357,6 @@ impl Reader<'_> {
     }
 }
 
-/// Visit ordinary arguments in known expression wrappers without mistaking
-/// quoted tokens or macro definitions for code that actually uses an input.
-pub fn macro_arguments(call: &Macro) -> Vec<Expr> {
-    let Some(segment) = call.path.segments.last() else {
-        return Vec::new();
-    };
-    if !matches!(
-        segment.ident.to_string().as_str(),
-        "assert"
-            | "assert_eq"
-            | "assert_ne"
-            | "format"
-            | "format_args"
-            | "println"
-            | "print"
-            | "write"
-            | "writeln"
-            | "eprint"
-            | "eprintln"
-            | "dbg"
-            | "panic"
-            | "vec"
-    ) {
-        return Vec::new();
-    }
-    call.parse_body_with(syn::punctuated::Punctuated::<Expr, Token![,]>::parse_terminated)
-        .unwrap_or_default()
-        .into_iter()
-        .collect()
-}
-
 fn first_argument(call: &Macro) -> Option<Expr> {
     let parse = |tokens: ParseStream<'_>| {
         if call
@@ -407,14 +430,14 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         self.test_code = was;
     }
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        self.routine(&item.attrs, &item.sig, &item.block);
+        self.routine(&item.attrs, Some(&item.vis), &item.sig, &item.block);
     }
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
-        self.routine(&item.attrs, &item.sig, &item.block);
+        self.routine(&item.attrs, Some(&item.vis), &item.sig, &item.block);
     }
     fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
         if let Some(block) = &item.default {
-            self.routine(&item.attrs, &item.sig, block);
+            self.routine(&item.attrs, None, &item.sig, block);
         }
     }
     fn visit_macro(&mut self, call: &'ast Macro) {
@@ -425,20 +448,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        if self.test_code
-            && let Expr::Path(function) = &*call.func
-        {
-            let segments = &function.path.segments;
-            let is = |parts: &[&str]| {
-                segments.len() == parts.len()
-                    && segments.iter().zip(parts).all(|(s, name)| s.ident == *name)
-            };
-            if is(&["std", "process", "Command", "new"])
-                || self.imports_command && is(&["Command", "new"])
-            {
-                self.result.commands.push(call.span().byte_range());
-            }
-        }
+        self.record_command(call);
         if let Expr::Path(function) = &*call.func
             && let Some(raw) = call.args.first().and_then(text_value)
         {
@@ -473,6 +483,12 @@ impl<'ast> Visit<'ast> for Reader<'_> {
                         .strip_prefix("$CARGO_MANIFEST_DIR/")
                         .and_then(|p| resolve(self.dir, p));
                     self.record(line, "file", raw, target);
+                }
+                "std::fs::write" | "std::fs::File::create" | "fs::write" | "fs::File::create" => {
+                    let target = raw
+                        .strip_prefix("$CARGO_MANIFEST_DIR/")
+                        .and_then(|p| resolve(self.dir, p));
+                    self.record(line, "file_write", raw, target);
                 }
                 _ => {}
             }

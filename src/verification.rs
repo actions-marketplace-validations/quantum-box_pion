@@ -17,6 +17,44 @@ pub struct Job {
     pub invariant: Option<String>,
     pub inputs: Vec<Declared>,
     pub result: Option<Recorded>,
+    #[serde(skip)]
+    pub build_files: BuildFiles,
+}
+
+// Keep file evidence per job. A resolved input can be a directory, while
+// moving a build file requires a single, nonempty file on each side.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuildFiles {
+    pub paths: BTreeSet<RepoPath>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub moves: BTreeMap<RepoPath, RepoPath>,
+}
+
+impl BuildFiles {
+    fn collect(
+        repository: &Utf8Path,
+        inputs: &[Declared],
+        mut moves: BTreeMap<RepoPath, RepoPath>,
+    ) -> Self {
+        let paths: BTreeSet<_> = inputs
+            .iter()
+            .filter(|d| d.available && d.input.kind == InputKind::Build)
+            .map(|d| &d.input.path)
+            .filter(|p| {
+                repository
+                    .join(p.as_path())
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() > 0)
+            })
+            .cloned()
+            .collect();
+        moves.retain(|old, new| {
+            let source = repository.join(old.as_path());
+            paths.contains(new)
+                && matches!(source.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        });
+        Self { paths, moves }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -135,6 +173,7 @@ fn link(
             })
         });
         linked.push(Job {
+            build_files: BuildFiles::collect(&repository, &inputs, job.build_moves),
             id,
             invariant: job.invariant,
             inputs,

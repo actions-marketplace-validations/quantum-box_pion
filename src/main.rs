@@ -1,36 +1,45 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use camino::{Utf8Path, Utf8PathBuf};
 use clap::{Parser, Subcommand, ValueEnum};
 use pion::checks;
-use pion::git::{self, Revision, Side};
+use pion::git::{self, Revision};
 use pion::lockfile::Lockfile;
 use pion::manifest::ManifestChange;
 use pion::reach::{LockPair, Reach, ReachReason};
-use pion::scip::Index;
-use pion::symbols::SelectionLevel;
 use pion::{
-    ChangeSet, Narrowing, Planner, Reason, ReferenceGraph, RepoPath, Selection, TestPlan,
-    WorkspaceGraph, audit, scenario,
+    ChangeSet, Narrowing, Planner, Reason, RepoPath, Selection, TestPlan, WorkspaceGraph, audit,
+    scenario,
 };
 
+mod agent;
 mod catalog;
 mod cli;
+mod comparison;
+mod design;
 mod experiment;
+mod improve;
+mod indexing;
 mod insights;
 mod mutate;
 mod observed;
 mod policy;
 mod priorities;
+mod process;
 mod quality;
+mod reuse;
 mod review;
+mod selection;
+use selection::{Level, Selected, Selecting, two_revisions};
+mod similarity;
 mod source;
 mod space;
 mod timeline;
 mod trace;
 mod verification;
+mod verify;
 
 use cli::{Failure, reference_graph, say};
 use review::{describe, describe_scenario};
@@ -39,7 +48,7 @@ use review::{describe, describe_scenario};
 #[derive(Parser)]
 #[command(name = "cargo", bin_name = "cargo")]
 enum Cargo {
-    /// Select the tests a change can affect
+    /// Review Rust design changes and select the checks they affect
     #[command(subcommand, version)]
     Pion(Action),
 }
@@ -54,6 +63,22 @@ enum Action {
     Render(RenderArgs),
     /// Run the selected tests with cargo-nextest
     Run(RunArgs),
+    /// Plan or execute focused Cargo checks, tests and external verification
+    Verify(VerifyArgs),
+    #[command(flatten)]
+    Review(ReviewAction),
+    /// List the failed tests of a full run that a plan did not select
+    Audit(AuditArgs),
+    /// Print what would run if given lines changed, one JSON object per line
+    Impact(ImpactArgs),
+}
+
+#[derive(Subcommand)]
+enum ReviewAction {
+    /// Compare a trusted Git revision with the working tree and save Space, evidence and a plan
+    Review(comparison::Args),
+    /// Ask a trusted agent for refactorings and check a patch in disposable copies
+    Improve(improve::Args),
     /// Build the index `plan --scip` reads, with rust-analyzer
     Index(IndexArgs),
     /// Generate a standalone 3D HTML graph of the workspace
@@ -64,68 +89,6 @@ enum Action {
     Mutate(mutate::Args),
     /// Trace synchronous calls during offline workspace tests in disposable copies
     Trace(trace::Args),
-    /// List the failed tests of a full run that a plan did not select
-    Audit(AuditArgs),
-    /// Print what would run if given lines changed, one JSON object per line
-    Impact(ImpactArgs),
-}
-
-#[derive(clap::Args)]
-struct Selecting {
-    /// Revision to compare against (branch, tag or commit)
-    #[arg(long)]
-    base: Revision,
-    /// Revision to plan for; the working tree when omitted
-    #[arg(long)]
-    head: Option<Revision>,
-    /// Path to the workspace `Cargo.toml`
-    #[arg(long, default_value = "Cargo.toml")]
-    manifest_path: Utf8PathBuf,
-    /// A SCIP index of the working tree (see `cargo pion index`). With it,
-    /// a change inside a crate selects only the tests that reach it
-    #[arg(long)]
-    scip: Option<Utf8PathBuf>,
-    /// A directory of reference records written by `pion-rustc` while the
-    /// workspace compiled. An alternative to `--scip` that costs no separate
-    /// analysis
-    #[arg(long, value_name = "DIR", conflicts_with = "scip")]
-    refs: Option<Utf8PathBuf>,
-    /// Which revision the index or the records describe. `base` lets one
-    /// index, built once for a commit, serve every change made on top of it
-    #[arg(long, value_enum, default_value_t = Indexed::Head, alias = "refs-revision")]
-    scip_revision: Indexed,
-    /// For SCIP body-only changes, drop metadata or also router registration paths.
-    #[arg(long, value_enum, default_value_t = Level::All)]
-    min_level: Level,
-    /// A directory of API scenario files to select from; repeatable
-    #[arg(long = "scenarios", value_name = "DIR")]
-    scenario_dirs: Vec<Utf8PathBuf>,
-    /// TOML manifest of verification jobs and their repository inputs
-    #[arg(long, value_name = "FILE")]
-    checks: Option<Utf8PathBuf>,
-    /// Keep only the tests of the crates this workspace crate is built from
-    /// (itself and its normal and build dependencies), and the scenarios
-    /// that belong to one of them. For testing one deployable; repeatable
-    #[arg(long = "for-package", value_name = "NAME")]
-    for_packages: Vec<String>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum Indexed {
-    /// The revision given as `--base`
-    Base,
-    /// The working tree
-    Head,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum Level {
-    /// Keep every reference and all standard fallbacks.
-    All,
-    /// Skip metadata-only paths, keeping possible HTTP dispatch.
-    Runtime,
-    /// Also skip paths that rely on a router registration to reach the test.
-    Direct,
 }
 
 #[derive(clap::Args)]
@@ -184,10 +147,24 @@ struct RunArgs {
 }
 
 #[derive(clap::Args)]
+struct VerifyArgs {
+    #[command(flatten)]
+    selecting: Selecting,
+    #[command(flatten)]
+    verify: verify::Options,
+}
+
+#[derive(clap::Args)]
 struct IndexArgs {
     /// Path to the workspace `Cargo.toml`
     #[arg(long, default_value = "Cargo.toml")]
     manifest_path: Utf8PathBuf,
+    /// Reuse an index only for the same Git-visible inputs, tools and external context
+    #[arg(long, requires = "context", value_name = "DIR")]
+    reuse_dir: Option<Utf8PathBuf>,
+    /// Opaque identity of ignored or generated inputs and configuration
+    #[arg(long, requires = "reuse_dir", value_name = "ID")]
+    context: Option<String>,
     /// Where to write the index
     #[arg(long, default_value = "target/pion/index.scip")]
     output: Utf8PathBuf,
@@ -259,6 +236,20 @@ enum Format {
     GithubSummary,
 }
 
+impl ReviewAction {
+    fn run(self) -> Result<ExitCode, Failure> {
+        match self {
+            Self::Review(args) => comparison::run(&args),
+            Self::Improve(args) => improve::run(&args),
+            Self::Index(args) => index(&args),
+            Self::Space(args) => write_space(&args),
+            Self::Insights(args) => insights::run(&args),
+            Self::Mutate(args) => mutate::run(&args),
+            Self::Trace(args) => trace::run(&args),
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let Cargo::Pion(action) = Cargo::parse();
     let result = match action {
@@ -266,11 +257,8 @@ fn main() -> ExitCode {
         Action::Reach(args) => reach(&args),
         Action::Render(args) => render(&args),
         Action::Run(args) => run(&args),
-        Action::Index(args) => index(&args),
-        Action::Space(args) => write_space(&args),
-        Action::Insights(args) => insights::run(&args),
-        Action::Mutate(args) => mutate::run(&args),
-        Action::Trace(args) => trace::run(&args),
+        Action::Verify(args) => verify_selection(&args),
+        Action::Review(action) => action.run(),
         Action::Audit(args) => audit_plan(&args),
         Action::Impact(args) => impact(&args),
     };
@@ -404,27 +392,15 @@ fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
 fn index(args: &IndexArgs) -> Result<ExitCode, Failure> {
     let manifest = args.manifest_path.canonicalize_utf8()?;
     let workspace = manifest.parent().ok_or("the manifest path has no parent")?;
-    if let Some(directory) = args.output.parent() {
-        std::fs::create_dir_all(directory)?;
-    }
     let log_path = Utf8PathBuf::from(format!("{}.log", args.output));
     let started = Instant::now();
-    // rust-analyzer reports thousands of diagnostics on a large workspace.
-    // They go to a log file; a summary by kind is printed instead.
-    let output = Command::new("rust-analyzer")
-        .arg("scip")
-        .arg(workspace)
-        .arg("--output")
-        .arg(&args.output)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()?;
-    let log = String::from_utf8_lossy(&output.stderr);
-    std::fs::write(&log_path, log.as_bytes())?;
-    if !output.status.success() {
-        return Err(format!("`rust-analyzer scip` failed; see {log_path}").into());
+    let reuse = args.reuse_dir.as_deref().zip(args.context.as_deref());
+    let reused = indexing::prepare(workspace, &args.output, &log_path, reuse)?;
+    let diagnostics = std::fs::read(&log_path)?;
+    let log = String::from_utf8_lossy(&diagnostics);
+    if reused {
+        say!("Reused matching index and diagnostic log.");
     }
-
     let size = std::fs::metadata(&args.output)?.len();
     say!(
         "{} ({} MB, {} s)",
@@ -518,26 +494,6 @@ fn audit_plan(args: &AuditArgs) -> Result<ExitCode, Failure> {
     } else {
         ExitCode::FAILURE
     })
-}
-
-/// The text of `path` at the base and at the head, when `path` is among the
-/// changed files and exists at both.
-fn two_revisions(
-    repository: &Utf8Path,
-    base: &Revision,
-    head: Option<&Revision>,
-    path: Option<RepoPath>,
-    changed: &[RepoPath],
-) -> Result<Option<(String, String)>, Failure> {
-    let Some(path) = path.filter(|path| changed.contains(path)) else {
-        return Ok(None);
-    };
-    let before = git::file_at(repository, base, &path)?;
-    let after = match head {
-        Some(head) => git::file_at(repository, head, &path)?,
-        None => std::fs::read_to_string(repository.join(path.as_path())).ok(),
-    };
-    Ok(before.zip(after))
 }
 
 fn reach(args: &ReachArgs) -> Result<ExitCode, Failure> {
@@ -708,177 +664,43 @@ fn impact(args: &ImpactArgs) -> Result<ExitCode, Failure> {
 
 /// Reads the workspace and the change, and plans with every input given.
 fn select(args: &Selecting) -> Result<(ChangeSet, TestPlan), Failure> {
-    let manifest = args.manifest_path.canonicalize_utf8()?;
-    let manifest_dir = manifest.parent().ok_or("the manifest path has no parent")?;
-    let repository = git::repository_root(manifest_dir)?.canonicalize_utf8()?;
-    let head = args.head.as_ref();
+    let selected = select_inputs(args, false)?;
+    Ok((selected.changes, selected.plan))
+}
 
-    let graph = WorkspaceGraph::load(&manifest, &repository)?;
-    let paths = git::changed_paths(&repository, &args.base, head)?;
-
-    let lock_change = two_revisions(&repository, &args.base, head, graph.lockfile(), &paths)?
-        .map(|(before, after)| Lockfile::parse(&after).changes_since(&Lockfile::parse(&before)));
-    let manifest_change =
-        two_revisions(&repository, &args.base, head, graph.root_manifest(), &paths)?
-            .map(|(before, after)| ManifestChange::between(&before, &after));
-
-    let mut symbols = None;
-    if args.min_level != Level::All {
-        // Use both sides so changes to signatures and attributes cannot
-        // accidentally be treated as edits inside a body.
-        if let (Some(index), Indexed::Base) = (&args.scip, args.scip_revision)
-            && args.scenario_dirs.is_empty()
-        {
-            let base_lines = git::changed_lines(&repository, &args.base, head, Side::Base)?;
-            let head_lines = git::changed_lines(&repository, &args.base, head, Side::Head)?;
-            let mut body_only = !paths.is_empty();
-            for path in &paths {
-                let Some((before, after)) =
-                    two_revisions(&repository, &args.base, head, Some(path.clone()), &paths)?
-                else {
-                    body_only = false;
-                    break;
-                };
-                if !path
-                    .as_path()
-                    .extension()
-                    .is_some_and(|extension| extension == "rs")
-                    || !base_lines.get(path).is_some_and(|lines| {
-                        pion::reference_syntax::within_function_bodies(&before, lines)
-                    })
-                    || !head_lines.get(path).is_some_and(|lines| {
-                        pion::reference_syntax::within_function_bodies(&after, lines)
-                    })
-                {
-                    body_only = false;
-                    break;
-                }
-            }
-            if body_only {
-                let mut syntax_files = BTreeSet::new();
-                for needle in [
-                    "#[openapi",
-                    "routes!",
-                    "get_openapi",
-                    "macro_rules!",
-                    "fn fmt",
-                ] {
-                    syntax_files.extend(git::files_containing(&repository, &args.base, needle)?);
-                }
-                let level = match args.min_level {
-                    Level::All => SelectionLevel::All,
-                    Level::Runtime => SelectionLevel::Runtime,
-                    Level::Direct => SelectionLevel::Direct,
-                };
-                let index = Index::decode(&std::fs::read(index)?)?;
-                symbols = Some(ReferenceGraph::build_with_source(
-                    &index,
-                    &graph,
-                    level,
-                    |path| {
-                        if syntax_files.contains(path) {
-                            git::file_at(&repository, &args.base, path).ok().flatten()
-                        } else {
-                            None
-                        }
-                    },
-                ));
-            }
-        }
-        if symbols.is_none() {
-            eprintln!(
-                "Pion: using all reference levels; requires base SCIP, a body-only diff, and no scenario selection"
-            );
-        }
+fn verify_selection(args: &VerifyArgs) -> Result<ExitCode, Failure> {
+    let start = Instant::now();
+    if args.selecting.min_level != Level::All {
+        return Err(
+            "verify requires all reference levels; use plan for narrower experiments".into(),
+        );
     }
-    let symbols = match symbols {
-        Some(symbols) => Some(symbols),
-        None => {
-            let revision = match args.scip_revision {
-                Indexed::Base => Some(&args.base),
-                Indexed::Head => head,
-            };
-            reference_graph(args.scip.as_deref(), args.refs.as_deref(), &graph, |path| {
-                match revision {
-                    Some(rev) => git::file_at(&repository, rev, path).ok().flatten(),
-                    None => std::fs::read_to_string(repository.join(path.as_path())).ok(),
-                }
-            })?
-        }
-    };
-    let lines = match &symbols {
-        Some(_) => {
-            let side = match args.scip_revision {
-                Indexed::Base => Side::Base,
-                Indexed::Head => Side::Head,
-            };
-            git::changed_lines(&repository, &args.base, head, side)?
-        }
-        None => BTreeMap::new(),
-    };
-
-    // Routes are read from the same revision the index describes. At the
-    // base revision that means asking git, so first find the few files that
-    // register routes instead of asking for every file.
-    let registering_routes = match args.scip_revision {
-        Indexed::Base if symbols.is_some() && !args.scenario_dirs.is_empty() => {
-            git::files_containing(&repository, &args.base, ".route(")?
-        }
-        _ => BTreeSet::new(),
-    };
-    let read_source = |path: &RepoPath| match args.scip_revision {
-        Indexed::Base => registering_routes
-            .contains(path)
-            .then(|| git::file_at(&repository, &args.base, path).ok().flatten())
-            .flatten(),
-        Indexed::Head => std::fs::read_to_string(repository.join(path.as_path())).ok(),
-    };
-    let (scenarios, scenario_roots) = scenario::discover(
-        &args.scenario_dirs,
-        &repository,
-        &graph,
-        symbols.as_ref(),
-        read_source,
+    args.verify.validate()?;
+    let selected = select_inputs(&args.selecting, true)?;
+    let schedule = verify::Schedule::new(
+        &args.selecting.manifest_path,
+        &selected.graph,
+        selected.symbols.as_ref(),
+        selected.build.expect("verification build scope"),
+        selected.changes,
+        selected.plan,
+        &args.verify,
     )?;
+    verify::run(schedule, &args.verify, start)
+}
 
-    let mut deployables = BTreeSet::new();
-    for name in &args.for_packages {
-        let package = graph
-            .package(name)
-            .ok_or_else(|| format!("`{name}` is not a crate of this workspace"))?;
-        deployables.insert(package);
+fn select_inputs(args: &Selecting, verify: bool) -> Result<Selected, Failure> {
+    let mut selected = selection::compute(args, verify)?;
+    if let Some(manifest) = &args.checks {
+        select_checks(
+            manifest,
+            &selected.repository,
+            args.head.as_ref(),
+            &selected.changes,
+            &mut selected.plan,
+        )?;
     }
-
-    let changes = ChangeSet::classify(paths, &graph);
-    let mut planner = Planner::new(&graph).with_scenarios(&scenarios, &scenario_roots);
-    if let Some(change) = &lock_change {
-        planner = planner.with_lock_change(change);
-    }
-    if let Some(change) = &manifest_change {
-        planner = planner.with_manifest_change(change);
-    }
-    if let Some(symbols) = &symbols {
-        planner = planner.with_narrowing(Narrowing {
-            symbols,
-            lines: &lines,
-        });
-    }
-    if !deployables.is_empty() {
-        planner = planner.for_deployables(&deployables);
-    }
-    let mut plan = planner.plan(&changes)?;
-    if !deployables.is_empty() {
-        let built_from = graph.shipped(&deployables)?.crates();
-        plan.restrict_to(&built_from, |scenario| {
-            graph
-                .owner_of(scenario)
-                .is_some_and(|owner| built_from.contains(owner))
-        });
-    }
-    if let Some(manifest_path) = &args.checks {
-        select_checks(manifest_path, &repository, head, &changes, &mut plan)?;
-    }
-    Ok((changes, plan))
+    Ok(selected)
 }
 
 fn select_checks(

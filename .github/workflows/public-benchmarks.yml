@@ -8,6 +8,8 @@ on:
     paths:
       - .github/workflows/public-benchmarks.yml
       - scripts/pion-benchmark.py
+      - scripts/compile-space.mts
+      - build.rs
       - benchmarks/public/corpus.json
       - benchmarks/public/crossbeam.Cargo.lock
       - benchmarks/public/crossbeam-atomic-add.patch
@@ -79,6 +81,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Install cargo-nextest
         run: |
           archive="$RUNNER_TEMP/cargo-nextest.tar.gz"
