@@ -1,12 +1,14 @@
 # Contributing to pion
 
 pion uses the Rust toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
-With Git and rustup installed, clone the repository and run the same checks as
-CI from its root.
+Install Git, rustup and Node.js 24 with npm. Clone the repository and run
+the checks from its root.
 
 ```sh
 git clone https://github.com/quantum-box/pion.git
 cd pion
+npm ci --ignore-scripts
+npm run typecheck
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
@@ -14,6 +16,26 @@ cargo test --locked
 
 The pinned toolchain includes rust-analyzer. The integration tests use it to
 build a real SCIP index of the [fixture workspace](tests/fixtures/workspace).
+
+## Change the offline map
+
+Edit the TypeScript in [src/space](src/space) and the browser test in
+[tests/browser/space.ts](tests/browser/space.ts). Keep markup and CSS in
+the HTML templates. The JSON script tags hold data written by Rust.
+The types in [report.d.ts](src/space/report.d.ts) describe those records.
+
+Run `npm run typecheck` for quick feedback without a Rust build. The
+browser scripts run in one page and share a scope. Use erasable TypeScript
+and keep runtime imports out of the page so that it opens from disk.
+[build.rs](build.rs) converts the browser sources when they change.
+It writes the result under Cargo's `OUT_DIR`. A regular Cargo build
+requires Node.js 22.13 or later and works without `node_modules`.
+
+For a fast check of the generated page run
+`cargo test --locked --test checks space_offers_the_design_review`.
+Follow [the CI steps](docs/ci.md#check-changes-to-the-dependency-graph)
+to check Rust's generated records against the page types and exercise
+the result in Chrome.
 
 ## Report a selection problem
 

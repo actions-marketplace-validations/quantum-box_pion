@@ -41,6 +41,29 @@ pub enum WorkspaceError {
     },
 }
 
+/// A test executable Cargo can select by an unambiguous source root.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TestTarget {
+    Library(String),
+    Binary(String),
+    Integration(String),
+}
+
+impl TestTarget {
+    fn from_build(target: guppy::graph::BuildTarget<'_>) -> Option<Self> {
+        use guppy::graph::BuildTargetId;
+        if !target.test_by_default() || !target.required_features().is_empty() {
+            return None;
+        }
+        match target.id() {
+            BuildTargetId::Library => Some(Self::Library(target.name().to_owned())),
+            BuildTargetId::Binary(name) => Some(Self::Binary(name.to_owned())),
+            BuildTargetId::Test(name) => Some(Self::Integration(name.to_owned())),
+            _ => None,
+        }
+    }
+}
+
 /// The crates of one workspace and the dependencies between them.
 pub struct WorkspaceGraph {
     graph: PackageGraph,
@@ -100,6 +123,45 @@ impl WorkspaceGraph {
             directories,
             ids,
         })
+    }
+
+    /// With exactly one build target there is no ambiguity for a nested
+    /// module. Do not infer ownership from paths in multi-target packages.
+    pub fn sole_test_target(&self, name: &PackageName) -> Option<TestTarget> {
+        let package = self.graph.metadata(self.ids.get(name)?).ok()?;
+        let mut targets = package.build_targets();
+        let first = targets.next()?;
+        if targets.next().is_some() {
+            return None;
+        }
+        TestTarget::from_build(first)
+    }
+
+    /// Unique Cargo test targets by package and repository path. Exclude
+    /// aliases, unsupported and feature-gated targets from this shortcut.
+    pub fn test_targets(&self) -> BTreeMap<(PackageName, RepoPath), TestTarget> {
+        let mut roots = BTreeMap::new();
+        for (_, package) in self.graph.workspace().iter_by_path() {
+            let name = PackageName(package.name().to_owned());
+            for target in package.build_targets() {
+                let Some(path) = target
+                    .path()
+                    .strip_prefix(self.workspace_root())
+                    .ok()
+                    .and_then(|p| self.repo_path(p.as_str()))
+                else {
+                    continue;
+                };
+                roots
+                    .entry((name.clone(), path))
+                    .and_modify(|t| *t = None)
+                    .or_insert_with(|| TestTarget::from_build(target));
+            }
+        }
+        roots
+            .into_iter()
+            .filter_map(|(k, v)| Some((k, v?)))
+            .collect()
     }
 
     /// The path of `path` inside the workspace root, or `None` when the file

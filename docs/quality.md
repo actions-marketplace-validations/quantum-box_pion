@@ -6,6 +6,43 @@ it. All examples use the current working tree, including edits to tracked
 files. The commands that copy sources require `--include-untracked` to
 include new files before they enter Git.
 
+## Review the working tree against Git
+
+For a trusted repository where the edits are already in progress, run
+
+```sh
+cargo pion review --base HEAD --history 100 --include-untracked
+```
+
+Open `target/pion/review/space.html` and choose **設計レビュー → 時系列**.
+This command reconstructs the selected commit in a temporary local clone.
+It uses the current Pion binary to index and analyze both versions. It
+leaves the working tree and staging area in place. Indexing can run Cargo
+build scripts and proc macros at both revisions. The workspace manifest
+must exist at the same relative location. Use a fully populated local
+repository. Submodule contents and Git LFS objects require separate setup.
+
+By default `review` saves `before.json`, `insights.json`, a selected
+`plan.json`, a `verify.json` execution **preview** and the HTML page.
+Use `--output DIR` for a different destination. Choose an ignored directory
+or a location outside the repository and keep it private. Generated files
+are replaced on reruns. `--json-only` skips the source-embedding page.
+Inspect the current and base SCIP logs for indexing gaps. For a baseline
+other than HEAD, use **時系列** for the historical comparison. The separate
+3D highlights on the working tree are relative to HEAD.
+
+For an edit on the same commit, use `--base-scip target/pion/review/base.scip`
+to skip rebuilding the baseline index. Use `--scip` only if an index already
+exists for the current working tree. Rebuild each index after its inputs
+change. The automatic baseline uses the same workspace-relative `--policy`,
+`--checks`, `--responsibilities` and `--scenarios` paths at each revision.
+An input first added in this change is reported and omitted from the
+historical side. `--deny-regressions` retains the reports and exits with 2
+when the comparison finds a regression. Tool errors fail the command.
+
+For a saved baseline, a different set of attachments on each side, or
+existing compiler records, use the separate commands below.
+
 ## Find the code and the tests
 
 ```sh
@@ -53,6 +90,125 @@ symbol IDs. Its `test_witnesses` has zero, one, or two distinct IDs.
 Two means at least two. Follow `symbols[].dependents` with a visited set
 to enumerate every reachable test.
 
+## Read cohesion and coupling
+
+Start with **設計レビュー → 凝集と結合**. Pick a file. Select a function
+in one of its clusters, then open **データ共有** to follow its field
+accesses. Select **結合の根拠** to compare two files. A shared file, an
+observed call and a frequently shared commit are different kinds of
+evidence. A direct reference between files does not imply a runtime call.
+
+| Question | How to interpret `quality.design` |
+| --- | --- |
+| Do the functions work together? | Each `modules` entry represents one source file. Join indexed production functions when they depend on one another inside the file or use the same resolved field. `cohesion_percent` is the percentage of unordered function pairs in the same connected component, rounded down. Fewer than two functions give null. Four functions split 3+1 give 3 of 6 pairs, or 50%. |
+| Where does a change spread? | `incoming` and `outgoing` count distinct files in the static graph. `impact` counts files reached through reverse references, excluding the starting file. `truncated` signals a 1,024-file lower bound. `packages` shows declared local path dependencies and reverse reach, which can include optional dependencies. Use `verify` for actual Cargo selection. |
+| Is state shared? | `resources` distinguishes resolved fields, files and environment keys. `uses` distinguishes direct reads, writes, updates, mutable borrows and method receivers. A method call may or may not mutate its receiver. `foreign_fields` counts distinct accessed fields defined in another file. Unresolved field occurrences stay in `unresolved`. |
+| Is there a dependency without a direct reference? | `connections` combines references in each direction, observed calls, shared resources and optional Git co-changes. To avoid quadratic expansion a resource used in over 32 files stays on its own evidence page. `large_resources` counts those resources. |
+| Is a rule repeated? | `profiles` records branch complexity, declared visibility, static test evidence, optional runtime samples and surviving mutations. Matching bodies compare normalized Rust tokens of at least 40 bytes. Different code can implement the same rule. Identical code can serve different purposes. |
+
+**責務と規則** shows proposals based on names, body tokens, data and optional
+[agent input](agent.md). Confirm, edit or reject a proposal and export
+your decisions. `domain_links` projects actual static references onto
+confirmed groups. The `domain_references` metric tracks directional changes
+between two groups when both reviewer decisions still resolve and cover the
+same selectors. A file can belong to several groups. Inspect the source
+before changing boundaries. These measurements are independent of
+test selection. The graph does not prove functional correctness,
+execution order or complete data flow.
+
+## Compare functions
+
+**設計レビュー → 関数の距離** finds relationships even when neither
+function references the other. Pick an axis, inspect the shared callers,
+definitions, data, tests or verification jobs, then follow a link to
+the source. The CLI accepts a definition's `PATH:LINE`, qualified name
+or numeric symbol ID. IDs only have meaning within one index.
+
+```sh
+# In Pion itself, after running cargo pion review
+cargo pion insights --scip target/pion/review/index.scip \
+  --near src/verify/targets.rs:10 --limit 5
+cargo pion insights --scip target/pion/review/index.scip \
+  --near src/verify/targets.rs:10 --against src/verify/targets.rs:47 --format json
+cargo pion insights --scip target/pion/review/index.scip \
+  --near src/verify/targets.rs:10 --axis tests
+```
+
+**A distance of zero means the same direction on that axis.** The
+distance is `1 − cosine`. With evidence on both sides and nothing in
+common, two sparse vectors have distance 1. A missing or empty vector
+gives `null` (未測定). A direct reference can exist at distance 1. Check
+`direct` and the examples in `shared` alongside the numbers.
+
+| `--axis` | What is compared |
+| --- | --- |
+| `structure` (default) | Distinct referenced definitions and referring production functions. A reference to a type counts. Incoming and outgoing references have separate dimensions. Self-references are excluded. |
+| `data` | Resolved field IDs and identified external resources. A shared spelling on unrelated types does not make two fields equal. Follow the data view to distinguish reads from writes. |
+| `tests` | Distinct tests that can reach the function through the static reference graph. Functions reached by more than 64 tests have no score on this axis. `test_overflow` reports the number omitted. Runtime observations remain separate. |
+| `specification` | Verification jobs with an invariant whose available inputs match the function. Supply `--checks FILE`. This records scope, independent of whether a verifier passed. |
+| `history` | Shared Git commits divided by the geometric mean of the two **file** change counts. Use `--history N`. This requires distinct files, at least 3 changes together and excludes edits touching more than 30 Rust files. |
+| `meaning` | Cosine between optional embeddings produced by the same model. The range is −1 to 1, giving distances from 0 to 2. |
+
+For the first four axes, each feature occurs at most once in a function.
+Its weight is `1 + ln((N + 1) / (df + 1))`, where `N` is the number of
+matched production functions and `df` counts functions having that
+feature. Each axis is normalized separately to unit Euclidean length.
+The inner product is the cosine. There is no combined quality score.
+
+`--near` scans every other matched function, counts all measurable pairs
+in `comparable` and ranks positive matches by decreasing cosine, breaking
+ties by symbol ID. The meaning axis includes zero and negative values.
+`--min-shared 2` restricts the ranking to pairs with two or more shared
+features on the selected axis. For history this counts shared commits.
+The meaning axis has no discrete feature count. `shared_count` counts
+all shared features before limiting examples. This helps distinguish
+a short helper with one common caller from a pair sharing several types.
+`--against` returns the requested pair even when evidence is missing.
+In the full report, `quality.similarity.pairs` is the union of up to five
+positive neighbors per function per axis. File history annotates those
+pairs without generating candidates. The overview skips features shared
+by over 512 functions when gathering candidates, but includes them in
+scores. If `embedding_count² × dimensions` exceeds 200 million,
+`embeddings.restricted` signals that only candidates from the sparse
+features get a meaning score in the overview. Use `--near` for an exact
+search. Each pair retains up to three shared examples per feature kind.
+
+`quality.design.modules[].structural_similarity_percent` averages over
+**all** pairs of functions in the file with structural evidence, including
+orthogonal pairs and those missing from the overview. `vector_functions`
+reports coverage. Fewer than two comparable functions give no mean.
+A file can be fully connected through one hub while having few shared
+references. Compare the mean with cohesion, changes in coverage and
+the surrounding corpus. The timeline reports changes only if local
+reference features changed as well. This suppresses weight changes
+caused solely by edits elsewhere. These entries are for review only.
+
+### Optional local embeddings
+
+Use `insights --format agent` to obtain `revision` and `functions[].id`.
+With `--focus src --include-code` you can also get text to embed locally.
+Use the actual digest and IDs from that packet in a private JSON file.
+
+```json
+{
+  "revision": "<digest from the same graph>",
+  "model": "local-example-v1",
+  "vectors": [
+    {"function": 12, "values": [0.7, 0.2, -0.1]},
+    {"function": 27, "values": [0.6, 0.1, 0.0]}
+  ]
+}
+```
+
+Pass `--embeddings FILE` to `insights`, `space` or `review` (current side).
+Partial coverage is allowed. Duplicate or unknown IDs, stale revisions,
+empty, zero, non-finite and unequal-length vectors are rejected. Pion
+normalizes the vectors locally. Reports contain model metadata and
+scores, without the raw vectors. Pion does not call an embedding service.
+Similarity cannot waive tests or fail `--deny-regressions`. The independent
+[verification ordering option](verify.md#order-tests-by-shared-references)
+only uses existing selection paths.
+
 ## Compare revisions
 
 Save a report before editing. After editing, rebuild the index. Keep
@@ -78,11 +234,45 @@ The two flags above compare the current graph with the **last** snapshot
 and return 2 after printing the report if a check fails. A new cycle
 means a new set of mutually reachable files. An expanded group also
 counts. A lost test means a function with a Rust test path now has none.
-Pion matches unique pairs of file path and qualified function name across
-both reports, allowing line moves. Renames, moves between files and
-duplicate keys are outside that comparison. Check `delta.compared` and
-index diagnostics. Use the same workspace, settings and indexer for both
-reports. `--deny-cycles` checks every current cycle.
+Pion first matches unique file paths and qualified function names, allowing
+line moves. For remaining functions it matches unique, unchanged signature
+and body tokens after removing the function name and visibility. This
+recognizes some moves and renames. Ambiguous duplicates are left unmatched.
+Inspect `delta.moved`, `compared`, `unmatched_before`, `unmatched_after`,
+missing sources and index diagnostics. An unmatched function may have
+changed name and behavior together. Use the same workspace, settings,
+policy, verification declarations and indexer on both sides.
+
+`--deny-regressions` includes new cycles and lost test paths. It also
+checks the following changes against the last snapshot.
+
+- An increase in branch complexity reaching at least ten, including
+  new or unmatched production functions already at that threshold.
+- More violations, a removed or changed boundary rule, or loss of all
+  matching endpoints on one side of a previously active boundary.
+- A removed or changed invariant, a removed verification input, or a
+  previously resolved input that no longer resolves.
+
+An explicit `renamed_from` on a `build` input records a one-to-one move as
+`verification_input_moved` for review. Both paths must identify tracked,
+nonempty regular files in their respective snapshots. The old path must
+be gone and the new one newly declared on the same job. A directory, a
+missing file or a baseline without file evidence still blocks the comparison.
+The declaration documents intent. Run the underlying check to confirm it
+still covers the same behavior.
+
+`quality.timeline[].delta.changes` includes the direction, metric, affected
+subject, previous and current values and a suggested investigation.
+Changes such as increased fan-in, a cohesion drop or a repeated body
+request review. A shared abstraction can legitimately gain callers.
+Keep the original snapshot when investigating a change to a rule.
+Old graph-only reports remain readable. `delta.profiles_compared` counts
+matched production functions with source evidence on both sides. If the
+baseline lacks design data or this count is zero, `delta.comparable` is
+false. The comparison is inconclusive and `--deny-regressions` exits 2.
+This can happen even after a legitimate rewrite. Inspect the unmatched
+functions before accepting a new baseline. `--deny-cycles` and `--deny-violations` check
+the entire current graph, including existing findings.
 
 ## Enforce architecture boundaries
 
@@ -245,14 +435,20 @@ pion_from_checkout space --include-untracked --scip target/pion/index.scip --his
 Open **仕様と検証** and select `design-review-ui`. The manifest links the
 page generator to its Rust and [browser checks](ci.md#check-changes-to-the-dependency-graph).
 The focused test also works without an index. The mutation command
-below checks that an empty dialog or an empty script causes test failures.
+below checks that an empty dialog or any missing review script causes test failures.
 
 ```sh
 cargo test --locked --test checks space_offers_the_design_review
 dialog_line=$(grep -n 'include_bytes!("space/insights.html")' src/space.rs | cut -d: -f1)
-script_line=$(grep -n 'include_bytes!("space/quality.js")' src/space.rs | cut -d: -f1)
+map_line=$(grep -n 'include_bytes!.*"/map.js"' src/space.rs | cut -d: -f1)
+review_line=$(grep -n 'include_bytes!.*"/insights.js"' src/space.rs | cut -d: -f1)
+script_line=$(grep -n 'include_bytes!.*"/quality.js"' src/space.rs | cut -d: -f1)
+design_line=$(grep -n 'include_bytes!.*"/design.js"' src/space.rs | cut -d: -f1)
+similarity_line=$(grep -n 'include_bytes!.*"/similarity.js"' src/space.rs | cut -d: -f1)
 pion_from_checkout mutate --include-untracked --execute --timeout 900 \
-  --deny-survivors "src/space.rs:$dialog_line" "src/space.rs:$script_line"
+  --deny-survivors "src/space.rs:$dialog_line" "src/space.rs:$map_line" \
+  "src/space.rs:$review_line" "src/space.rs:$script_line" \
+  "src/space.rs:$design_line" "src/space.rs:$similarity_line"
 ```
 
 Run `cargo test --locked capped_witnesses_agree_with_full_reachability`
@@ -260,3 +456,15 @@ to check `unique-test-reachability` for all directed graphs and sets
 of test roots on three vertices. Run `cargo test --locked --test checks
 declared_checks_explain_matches_and_conservative_fallbacks` to exercise
 the `verification-selection` examples.
+
+The other declarations name checks exercised by these integration suites.
+
+| Check | Local command |
+| --- | --- |
+| `design-regressions` | `cargo test --locked --test design --test comparison --test similarity` |
+| `focused-verification` | `cargo test --locked --test verify` |
+| `improvement-evidence` | `cargo test --locked --test improve` |
+
+The manifest describes the inputs. Commands above run the tests directly.
+Using `verify --checks` to execute these jobs also requires a trusted
+[runner](verify.md#external-checks).

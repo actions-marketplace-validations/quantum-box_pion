@@ -1,0 +1,12 @@
+{
+  "name": "pion-space",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit --project scripts/tsconfig.json",
+    "check:space": "node --experimental-strip-types scripts/check-space.mts"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.0",
+    "typescript": "5.9.3"
+  }
+}

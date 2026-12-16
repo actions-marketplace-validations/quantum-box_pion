@@ -50,12 +50,8 @@ impl fmt::Display for Signal {
 pub fn rank(
     graph: &Insights,
     metrics: &BTreeMap<usize, Metrics>,
-    survivors: impl Iterator<Item = usize>,
+    counts: &BTreeMap<usize, usize>,
 ) -> Vec<Candidate> {
-    let mut counts = BTreeMap::<usize, usize>::new();
-    for id in survivors {
-        *counts.entry(id).or_default() += 1;
-    }
     let changes: BTreeMap<_, _> = graph
         .files
         .iter()

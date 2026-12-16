@@ -1,0 +1,60 @@
+# Example for --responsibilities. Review these assignments before adopting them.
+# Paths follow the Cargo workspace root. A directory includes descendant files.
+
+[[groups]]
+id = "references"
+label = "コードの参照を解決する"
+reason = "SCIP とコンパイラの記録から、定義と参照、テストへの経路を組み立てる。"
+members = [
+  { path = "src/scip.rs" },
+  { path = "src/records.rs" },
+  { path = "src/symbols.rs" },
+  { path = "src/symbols" },
+]
+
+[[groups]]
+id = "selection"
+label = "変更の影響範囲を決める"
+reason = "変更の分類、Cargo の依存関係、テスト経路、検証宣言を選定理由に変換する。"
+members = [
+  { path = "src/change.rs" },
+  { path = "src/workspace.rs" },
+  { path = "src/selection.rs" },
+  { path = "src/plan.rs" },
+  { path = "src/checks.rs" },
+  { path = "src/main.rs", symbol = "cargo-pion::select_checks()" },
+]
+
+[[groups]]
+id = "execution"
+label = "選んだ検証を実行して結果を照合する"
+reason = "実行対象の限定、結果の再利用、全件実行との照合を一緒に確認する。"
+members = [
+  { path = "src/verify.rs" },
+  { path = "src/verify" },
+  { path = "src/reuse.rs" },
+  { path = "src/audit.rs" },
+]
+
+[[groups]]
+id = "quality"
+label = "設計の変化を説明する"
+reason = "参照と構文を突き合わせて品質を測り、前回からの改善や悪化を報告する。"
+members = [
+  { path = "src/quality.rs" },
+  { path = "src/design.rs" },
+  { path = "src/design" },
+  { path = "src/timeline.rs" },
+  { path = "src/timeline" },
+  { path = "src/policy.rs" },
+]
+
+[[groups]]
+id = "proposals"
+label = "改善案を試す"
+reason = "提案の範囲を検査し、一時コピーで測定と検証を繰り返す。"
+members = [
+  { path = "src/agent.rs" },
+  { path = "src/improve.rs" },
+  { path = "src/improve" },
+]

@@ -118,6 +118,7 @@ pub fn write(args: &Args, plan: Option<&TestPlan>) -> Result<(), Failure> {
             &args.scenario_dirs,
             args.history,
             &args.quality,
+            true,
             || Ok(WorkspaceGraph::load(manifest, root)?),
         )?);
         references
@@ -160,12 +161,21 @@ pub fn write(args: &Args, plan: Option<&TestPlan>) -> Result<(), Failure> {
     output.write_all(before_plan.as_bytes())?;
     write_json(&mut output, &plan.map(PlanReview::new))?;
     output.write_all(before_review.as_bytes())?;
-    output.write_all(b"<script>\n")?;
-    output.write_all(include_bytes!("space/quality.js"))?;
-    output.write_all(b"\n</script>\n")?;
-    output.write_all(include_bytes!("space/insights.html"))?;
+    write_review(&mut output)?;
     output.write_all(footer.as_bytes())?;
     output.flush()?;
+    Ok(())
+}
+
+fn write_review(output: &mut impl Write) -> std::io::Result<()> {
+    output.write_all(include_bytes!("space/insights.html"))?;
+    output.write_all(b"<script>\n")?;
+    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/map.js")))?;
+    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/similarity.js")))?;
+    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/design.js")))?;
+    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/quality.js")))?;
+    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/insights.js")))?;
+    output.write_all(b"\n</script>\n")?;
     Ok(())
 }
 

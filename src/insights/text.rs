@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) fn print(report: &Review, limit: usize) {
     scope(&report.graph, limit);
+    report.quality.similarity.print();
     files(&report.graph, limit);
     functions(&report.graph, limit);
     history(&report.graph, limit);
@@ -25,7 +26,73 @@ pub(super) fn print(report: &Review, limit: usize) {
     mutations(report, limit);
     checks(report, limit);
     trace(report, limit);
+    design(report, limit);
     timeline(report, limit);
+}
+
+fn design(report: &Review, limit: usize) {
+    let d = &report.quality.design;
+    let t = &d.totals;
+    say!(
+        "\nDesign: {} production functions, {} files with separate components, {} matching bodies, {} indirect pairs",
+        t.functions,
+        t.disconnected,
+        t.shared_bodies,
+        t.implicit_pairs
+    );
+    say!(
+        "  {} data resources, {} unresolved accesses, {} unmatched functions",
+        d.resources.len(),
+        d.unresolved.len(),
+        t.unmatched
+    );
+    for m in d.modules.iter().take(limit) {
+        say!(
+            "  {}  cohesion {} ({} components), fan-in {}, fan-out {}, affected {}{}, public {}, foreign fields {}",
+            m.path,
+            m.cohesion_percent
+                .map_or("n/a".to_string(), |n| format!("{n}%")),
+            m.components.len(),
+            m.incoming,
+            m.outgoing,
+            m.impact,
+            if m.truncated { "+" } else { "" },
+            m.exposed,
+            m.foreign_fields
+        );
+    }
+    for r in d.resources.iter().filter(|r| r.uses.len() > 1).take(limit) {
+        say!("  {} {}  {} accesses", r.kind, r.name, r.uses.len());
+        for a in r.uses.iter().take(limit.min(3)) {
+            say!(
+                "    {:?} {} line {}",
+                a.mode,
+                report.graph.symbols[a.function].name,
+                a.line
+            );
+        }
+    }
+    for edge in d.domain_links.iter().take(limit) {
+        say!(
+            "  Responsibility {} -> {}  {} references, e.g. {} -> {}",
+            edge.from,
+            edge.to,
+            edge.references,
+            report.graph.symbols[edge.caller].name,
+            report.graph.symbols[edge.callee].name
+        );
+    }
+    for g in d.groups.iter().take(limit) {
+        say!(
+            "  [{}{}] {}  {} functions, {} unresolved  {}",
+            g.origin,
+            if g.rejected { ", rejected" } else { "" },
+            g.label,
+            g.members.len(),
+            g.unresolved.len(),
+            g.reason
+        );
+    }
 }
 
 fn location(site: &Site) -> String {
@@ -432,6 +499,43 @@ fn trace(report: &Review, limit: usize) {
     }
 }
 
+fn design_changes(d: &crate::timeline::Delta, limit: usize) {
+    if !d.comparable {
+        say!(
+            "    Inconclusive design comparison. Check the snapshots, sources and function identities."
+        );
+    }
+    say!(
+        "    {} source-backed pairs, {} moved/renamed, unmatched before {} after {}",
+        d.profiles_compared,
+        d.moved.len(),
+        d.unmatched_before,
+        d.unmatched_after
+    );
+    for m in d.moved.iter().take(limit) {
+        say!(
+            "    {}:{} {} -> {}:{} {}",
+            m.from.path,
+            m.from.line,
+            m.from.name,
+            m.to.path,
+            m.to.line,
+            m.to.name
+        );
+    }
+    for c in d.changes.iter().take(limit) {
+        say!(
+            "    {:?}  {}  {}  {} -> {}  {}",
+            c.direction,
+            c.subject,
+            c.metric,
+            c.before,
+            c.after,
+            c.action
+        );
+    }
+}
+
 fn timeline(report: &Review, limit: usize) {
     let q = &report.quality;
     if q.timeline.len() > 1 {
@@ -446,6 +550,7 @@ fn timeline(report: &Review, limit: usize) {
                 step.functions
             );
             if let Some(d) = &step.delta {
+                design_changes(d, limit);
                 say!(
                     "    files +{} -{}, edges +{} -{}, groups +{} -{}, test paths +{} -{} ({} functions compared)",
                     d.added_files.len(),

@@ -2,8 +2,8 @@
   <img src="docs/pion-banner.svg" alt="pion" width="1120">
 </h1>
 
-<p align="center"><strong>Test impact analysis for Rust workspaces</strong></p>
-<p align="center">Turn a Git diff into a plan for the crates, tests, and API scenarios it can affect.<br>See why each was selected.</p>
+<p align="center"><strong>Design review and test impact analysis for Rust workspaces</strong></p>
+<p align="center">See how a Rust change affects dependencies and paths to tests.<br>Run focused checks and compare the results with the full suite.</p>
 
 <p align="center">
   <a href="https://github.com/quantum-box/pion/actions/workflows/ci.yml"><img src="https://github.com/quantum-box/pion/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
@@ -15,6 +15,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#vision">Vision</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
+  <a href="docs/roadmap.md">ロードマップ</a> ·
   <a href="docs/ci.md">GitHub Actions</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -61,6 +62,50 @@ api/tests/scenarios/sign_in.yaml
 
 Output from changing `Token::is_expired` in the [example workspace](tests/fixtures/workspace).
 
+## Review a design and check a change
+
+For the commands below, [build from this checkout](docs/usage.md#from-source).
+The pinned release above supports the planning example. For an edit
+already in progress, [compare it with Git](docs/quality.md#review-the-working-tree-against-git)
+in one command. Open `target/pion/review/space.html`. The command also
+previews the checks and saves both indexes.
+
+```sh
+cargo pion review --base HEAD --history 100 --include-untracked
+```
+
+For a shorter loop, save a baseline before editing, then run a focused
+check while you work. Keep the reports under a Git-ignored directory.
+
+```sh
+cargo pion index
+cargo pion insights --scip target/pion/index.scip --label before \
+  --format json > target/pion/before.json
+
+# After editing, use the index of the clean HEAD for fast feedback.
+cargo pion verify --base HEAD --scip target/pion/index.scip \
+  --scip-revision base --stage test --execute --fail-fast
+
+# Refresh the graph and compare it with the saved baseline.
+cargo pion index
+cargo pion space --scip target/pion/index.scip --snapshot target/pion/before.json
+cargo pion insights --scip target/pion/index.scip \
+  --snapshot target/pion/before.json --deny-regressions
+cargo pion verify --base HEAD --scip target/pion/index.scip --execute --audit-full
+```
+
+In `target/pion/space.html`, open **設計レビュー**. Look for a lost
+test path, an unexpected dependency, or functions that no longer share
+any state or call one another. Follow the evidence back to the source.
+**関数の距離** also finds functions that have callers, types or tests in
+common even if neither references the other. To [rank neighbors](docs/quality.md#compare-functions)
+from the terminal, pass a definition site to `cargo pion insights --scip
+target/pion/index.scip --near src/lib.rs:10`. Use the actual definition line.
+The [quality guide](docs/quality.md) explains how Pion measures cohesion
+and coupling. The [verification guide](docs/verify.md) covers build scope,
+execution time and safely reusing results. Use a [local agent](docs/agent.md)
+to suggest responsibilities or to test a refactoring in a temporary copy.
+
 ## How it works
 
 | Scope | How pion selects it |
@@ -76,18 +121,16 @@ whole crate and explains why. Plans can feed [nextest](https://nexte.st), plain
 
 ## Vision
 
-Pion aims to make the impact of a code change visible across a large workspace.
-Starting from a Git diff, developers should be able to follow semantic
-dependencies through definitions, data inputs, and runtime entry points to the
-checks that protect the affected behavior. Pion Space should make those paths
-explorable during code review.
+Pion helps a team keep its design understandable as people and agents
+change the code. A dependency graph can explain why a small change now
+affects more parts of a system, or which property has lost its last link
+to a check. Reviewers can name responsibilities, record the reasoning,
+and compare later changes against that record.
 
-As CI adds integration suites and formal verification jobs, the same graph
-should help decide what to run and what results to return first. The goal is
-to connect checks to their code, models, and specifications so that every
-selection can be explained. Where dependencies are uncertain, Pion should
-surface the uncertainty, run a broader set of checks, and audit its
-selection against full runs.
+The same relationships help a Rust developer get useful feedback sooner.
+Start with a narrow test, see which work is still pending, then audit the
+selection against a full run. Teams can link external checks to code,
+models and specifications. Each verifier owns its verdict.
 
 [Read the design vision in Japanese](docs/design.md#ビジョン).
 

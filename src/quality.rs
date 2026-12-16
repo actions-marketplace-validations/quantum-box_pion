@@ -2,6 +2,7 @@
 //! is sufficient by itself to omit a test from a plan.
 use std::collections::{BTreeMap, VecDeque};
 
+use crate::design;
 use crate::experiment::fingerprint;
 use crate::mutate;
 use crate::observed::{self, Comparison};
@@ -20,6 +21,11 @@ use crate::source::{self, Input, match_routine};
 
 #[derive(clap::Args, Default, PartialEq, Eq)]
 pub(super) struct Options {
+    #[command(flatten)]
+    design: design::DesignOptions,
+    /// Local, revision-bound function embeddings (JSON). Never sent to a service
+    #[arg(long, value_name = "FILE")]
+    embeddings: Option<Utf8PathBuf>,
     /// Architecture boundaries in TOML
     #[arg(long, value_name = "FILE")]
     policy: Option<Utf8PathBuf>,
@@ -66,6 +72,8 @@ pub(super) struct Review {
 
 #[derive(Debug, Serialize)]
 pub(super) struct Quality {
+    pub design: design::Design,
+    pub similarity: crate::similarity::Analysis,
     pub test_targets: BTreeMap<RepoPath, String>,
     pub inputs: Vec<Input>,
     pub missing_sources: Vec<RepoPath>,
@@ -102,8 +110,72 @@ fn group_single_tests(pairs: impl Iterator<Item = (usize, usize)>) -> Vec<Single
     singles
 }
 
+fn observed_singles(
+    trace: Option<&Comparison>,
+    functions: &BTreeMap<usize, Metrics>,
+) -> Vec<Single> {
+    group_single_tests(trace.iter().flat_map(|sample| {
+        sample.nodes.iter().filter_map(|(&id, observation)| {
+            if observation.tests.len() != 1 || !functions.contains_key(&id) {
+                return None;
+            }
+            Some((id, *observation.tests.first()?))
+        })
+    }))
+}
+
+fn mutation_review(
+    options: &Options,
+    hashes: &BTreeMap<&RepoPath, String>,
+    graph: &Insights,
+    functions: &BTreeMap<usize, Metrics>,
+) -> Result<Option<MutationReview>, Failure> {
+    Ok(if let Some(path) = &options.mutations {
+        let report: mutate::Report = serde_json::from_slice(&std::fs::read(path)?)
+            .map_err(|err| format!("{path}: {err}"))?;
+        let mutations = report
+            .mutations
+            .into_iter()
+            .map(|edit| {
+                let current = hashes.get(&edit.path) == Some(&edit.fingerprint);
+                let function = current
+                    .then(|| owner(graph, functions, &edit.path, edit.line))
+                    .flatten();
+                Edit {
+                    edit,
+                    current,
+                    function,
+                }
+            })
+            .collect();
+        Some(MutationReview {
+            baseline_tests: report.baseline_tests,
+            mutations,
+        })
+    } else {
+        None
+    })
+}
+fn survivor_counts(mutations: &Option<MutationReview>) -> BTreeMap<usize, usize> {
+    let survivors = mutations
+        .iter()
+        .flat_map(|r| &r.mutations)
+        .filter(|item| item.edit.outcome == mutate::Outcome::Survived)
+        .filter_map(|item| item.function);
+    let mut survived = BTreeMap::<usize, usize>::new();
+    for id in survivors {
+        *survived.entry(id).or_default() += 1;
+    }
+    survived
+}
+
 impl Review {
-    pub fn new(graph: Insights, catalog: &Catalog, options: &Options) -> Result<Self, Failure> {
+    pub fn new(
+        graph: Insights,
+        catalog: &Catalog,
+        options: &Options,
+        lookup: &pion::symbols::insights::Lookup<'_>,
+    ) -> Result<Self, Failure> {
         let test_targets: BTreeMap<_, _> = catalog
             .test_targets()
             .into_iter()
@@ -124,7 +196,9 @@ impl Review {
                 .and_then(|pkg| {
                     let text = std::fs::read_to_string(&source).ok()?;
                     hashes.insert(&file.path, fingerprint(&text));
-                    source::parse(&file.path, &text, &catalog.packages[*pkg], root).ok()
+                    source::parse(&file.path, &text, &catalog.packages[*pkg], root)
+                        .ok()
+                        .map(|s| s.align_fields(&text, lookup.uses_byte_columns()))
                 });
             let Some(parsed) = parsed else {
                 missing_sources.push(file.path.clone());
@@ -134,17 +208,21 @@ impl Review {
             routines.insert(&file.path, parsed.routines);
         }
         inputs.sort_by(|a, b| (&a.site.path, a.site.line).cmp(&(&b.site.path, b.site.line)));
-        let mut roots = witnesses(&graph.symbols);
+        let roots = witnesses(&graph.symbols, crate::similarity::TEST_LIMIT + 1);
         let mut functions = BTreeMap::new();
+        let mut production = BTreeMap::new();
         for &id in &graph.functions {
             let s = &graph.symbols[id];
             let site = s.site.as_ref().expect("functions have source sites");
             let info = routines
                 .get(&site.path)
                 .and_then(|items| match_routine(items, site.line, &s.name));
-            let test_witnesses = std::mem::take(&mut roots[id]);
+            let test_witnesses = roots[id].iter().take(2).copied().collect();
             let test_code =
                 test_targets.contains_key(&site.path) || info.is_some_and(|r| r.test_code);
+            if let Some(r) = info.filter(|_| !test_code) {
+                production.insert(id, r);
+            }
             functions.insert(
                 id,
                 Metrics {
@@ -167,37 +245,9 @@ impl Review {
         } else {
             Vec::new()
         };
-        let mutations = if let Some(path) = &options.mutations {
-            let report: mutate::Report = serde_json::from_slice(&std::fs::read(path)?)
-                .map_err(|err| format!("{path}: {err}"))?;
-            let mutations = report
-                .mutations
-                .into_iter()
-                .map(|edit| {
-                    let current = hashes.get(&edit.path) == Some(&edit.fingerprint);
-                    let function = current
-                        .then(|| owner(&graph, &functions, &edit.path, edit.line))
-                        .flatten();
-                    Edit {
-                        edit,
-                        current,
-                        function,
-                    }
-                })
-                .collect();
-            Some(MutationReview {
-                baseline_tests: report.baseline_tests,
-                mutations,
-            })
-        } else {
-            None
-        };
-        let survivors = mutations
-            .iter()
-            .flat_map(|r| &r.mutations)
-            .filter(|item| item.edit.outcome == mutate::Outcome::Survived)
-            .filter_map(|item| item.function);
-        let candidates = priorities::rank(&graph, &functions, survivors);
+        let mutations = mutation_review(options, &hashes, &graph, &functions)?;
+        let survived = survivor_counts(&mutations);
+        let candidates = priorities::rank(&graph, &functions, &survived);
         let trace = if let Some(path) = &options.trace {
             let report = serde_json::from_slice(&std::fs::read(path)?)
                 .map_err(|e| format!("{path}: {e}"))?;
@@ -205,20 +255,43 @@ impl Review {
         } else {
             None
         };
-        let observed_single_tests = group_single_tests(trace.iter().flat_map(|sample| {
-            sample.nodes.iter().filter_map(|(&id, observation)| {
-                if observation.tests.len() != 1 || !functions.contains_key(&id) {
-                    return None;
-                }
-                Some((id, *observation.tests.first()?))
-            })
-        }));
+        let observed_single_tests = observed_singles(trace.as_ref(), &functions);
         let checks = if let Some(path) = &options.checks {
             verification::load(root, &graph, path, options.check_results.as_deref())?
         } else {
             Vec::new()
         };
+        let mut design = design::analyze(
+            &graph,
+            catalog,
+            design::Evidence {
+                lookup,
+                inputs: &inputs,
+                routines: production,
+                functions: &functions,
+                trace: trace.as_ref(),
+                survivors: survived,
+                guarantees: design::Guarantees::new(&rules, &checks),
+                policies: rules
+                    .iter()
+                    .map(|r| (r.rule.id.clone(), r.violations))
+                    .collect(),
+                invariants: checks
+                    .iter()
+                    .map(|c| (c.id.clone(), c.invariant.clone().unwrap_or_default()))
+                    .collect(),
+            },
+            &options.design,
+        )?;
+        let similarity = crate::similarity::Analysis::build(
+            &graph,
+            &mut design,
+            &checks,
+            &roots,
+            options.embeddings.as_deref(),
+        )?;
         let quality = Quality {
+            similarity,
             test_targets,
             inputs,
             missing_sources,
@@ -231,7 +304,13 @@ impl Review {
             checks,
             trace,
             label: options.label.clone(),
-            timeline: timeline::compare(&options.snapshot, options.label.as_deref(), &graph)?,
+            timeline: timeline::compare(
+                &options.snapshot,
+                options.label.as_deref(),
+                &graph,
+                &design,
+            )?,
+            design,
         };
         Ok(Self { graph, quality })
     }
@@ -257,10 +336,10 @@ fn owner(
     (!matches.last().is_some_and(|(other, _)| *other == at)).then_some(id)
 }
 
-/// Propagate at most two distinct tests per vertex. Every dependency of a
-/// vertex with two witnesses already has alternatives. This keeps the work
-/// linear, including recursive components and large suites.
-fn witnesses(nodes: &[Symbol]) -> Vec<Vec<usize>> {
+/// Propagate a bounded number of distinct tests per vertex. The original
+/// reachability checks need the first two. The similarity view retains up
+/// to its own cap and uses one additional witness to detect overflow.
+fn witnesses(nodes: &[Symbol], limit: usize) -> Vec<Vec<usize>> {
     let mut paths = vec![vec![]; nodes.len()];
     let mut dependencies = vec![vec![]; nodes.len()];
     let mut queue = VecDeque::new();
@@ -275,7 +354,7 @@ fn witnesses(nodes: &[Symbol]) -> Vec<Vec<usize>> {
     }
     while let Some((id, test)) = queue.pop_front() {
         for &child in &dependencies[id] {
-            if paths[child].len() < 2 && !paths[child].contains(&test) {
+            if paths[child].len() < limit && !paths[child].contains(&test) {
                 paths[child].push(test);
                 queue.push_back((child, test));
             }
@@ -309,7 +388,9 @@ mod tests {
                         next_scenario: None,
                     })
                     .collect();
-                for (id, proof) in witnesses(&nodes).iter().enumerate() {
+                let expanded = witnesses(&nodes, crate::similarity::TEST_LIMIT + 1);
+                for (id, proof) in witnesses(&nodes, 2).iter().enumerate() {
+                    assert_eq!(proof.as_slice(), &expanded[id][..expanded[id].len().min(2)]);
                     let mut seen = BTreeSet::new();
                     let mut stack = vec![id];
                     while let Some(at) = stack.pop() {

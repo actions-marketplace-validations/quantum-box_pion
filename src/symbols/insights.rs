@@ -7,6 +7,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::{ReferenceGraph, SymbolId, bracket_group};
+use crate::RepoPath;
 use crate::scenario::{self, Scenario};
 use crate::scip::Position;
 
@@ -17,6 +18,30 @@ mod report;
 pub use report::*;
 
 type Sites<'a> = BTreeMap<&'a SymbolId, Option<(usize, Position)>>;
+type Ids<'a> = BTreeMap<&'a SymbolId, usize>;
+
+/// Resolve source positions to the IDs of this particular review. Keep the
+/// original identity, never join two symbols by display name.
+pub struct Lookup<'a> {
+    source: &'a ReferenceGraph,
+    ids: Ids<'a>,
+}
+
+impl Lookup<'_> {
+    /// Whether reference columns are UTF-8 byte offsets, as in rust-analyzer's SCIP.
+    pub fn uses_byte_columns(&self) -> bool {
+        !self.source.character_columns
+    }
+
+    pub fn references(&self, path: &RepoPath) -> impl Iterator<Item = (Position, usize)> {
+        self.source
+            .files
+            .get(path)
+            .into_iter()
+            .flat_map(|file| &file.references)
+            .filter_map(|r| Some((r.range.start, *self.ids.get(&r.symbol)?)))
+    }
+}
 
 /// Labels are for display only. Identity and traversal always use the
 /// original symbol, even if two definitions have the same Rust spelling.
@@ -44,6 +69,11 @@ impl ReferenceGraph {
     /// Review all indexed definitions, including unchanged ones. Uses all
     /// reference levels, just as a default plan does. This never runs tests.
     pub fn insights(&self, scenarios: &[Scenario]) -> Insights {
+        self.insights_with_lookup(scenarios).0
+    }
+
+    /// Also retain the join between source occurrences and the review graph.
+    pub fn insights_with_lookup(&self, scenarios: &[Scenario]) -> (Insights, Lookup<'_>) {
         let mut sites = Sites::new();
         let mut conflicts = BTreeMap::new();
         let mut files = Vec::with_capacity(self.files.len());
@@ -85,21 +115,24 @@ impl ReferenceGraph {
         for (file, outgoing) in files.iter_mut().zip(edges) {
             file.dependencies = outgoing.into_values().collect();
         }
-        let (symbols, functions) = self.check_paths(&sites, &files, scenarios);
+        let (symbols, functions, ids) = self.check_paths(&sites, &files, scenarios);
         files.sort_by_key(|file| Reverse(file.incoming));
-        Insights {
-            files,
-            cycles,
-            tests: symbols.iter().filter(|s| s.test.is_some()).count(),
-            symbols,
-            functions,
-            scenarios: scenarios.len(),
-            untraced_scenarios: scenarios.iter().filter(|s| s.untraced).count(),
-            scenario_diagnostics: scenario::diagnostics(scenarios),
-            ambiguous_symbols,
-            unrecorded: self.unrecorded.clone(),
-            history: None,
-        }
+        (
+            Insights {
+                files,
+                cycles,
+                tests: symbols.iter().filter(|s| s.test.is_some()).count(),
+                symbols,
+                functions,
+                scenarios: scenarios.len(),
+                untraced_scenarios: scenarios.iter().filter(|s| s.untraced).count(),
+                scenario_diagnostics: scenario::diagnostics(scenarios),
+                ambiguous_symbols,
+                unrecorded: self.unrecorded.clone(),
+                history: None,
+            },
+            Lookup { source: self, ids },
+        )
     }
 
     fn file_edges(&self, sites: &Sites<'_>, files: &mut [File]) -> Vec<BTreeMap<usize, Edge>> {
@@ -135,12 +168,12 @@ impl ReferenceGraph {
         edges
     }
 
-    fn check_paths(
-        &self,
-        sites: &Sites<'_>,
+    fn check_paths<'a>(
+        &'a self,
+        sites: &Sites<'a>,
         files: &[File],
         scenarios: &[Scenario],
-    ) -> (Vec<Symbol>, Vec<usize>) {
+    ) -> (Vec<Symbol>, Vec<usize>, Ids<'a>) {
         let edges = [
             &self.dependents,
             &self.registration_dependents,
@@ -258,7 +291,7 @@ impl ReferenceGraph {
             .collect();
         functions.sort_unstable_by_key(|&id| (Reverse(symbols[id].dependents.len()), id));
         functions.dedup();
-        (symbols, functions)
+        (symbols, functions, ids)
     }
 }
 

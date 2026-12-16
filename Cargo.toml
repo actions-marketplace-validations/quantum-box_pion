@@ -33,3 +33,7 @@ toml = { version = "0.8", default-features = false, features = ["parse"] }
 # SCIP has positions, but no syntax for distinguishing registration from calls.
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "2", features = ["full", "visit"] }
+# Compare parsed Rust tokens across formatting and moves. Already used by syn.
+quote = "1"
+# Content identities shared by design snapshots and opt-in verification reuse.
+sha2 = "0.10"

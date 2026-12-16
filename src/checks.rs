@@ -18,6 +18,8 @@ pub enum ManifestError {
     EmptyInvariant(String),
     #[error("check `{0}` can only name a nonempty symbol on an implementation input")]
     InvalidSymbol(String),
+    #[error("check `{0}` needs a one-to-one rename between distinct build inputs")]
+    InvalidRename(String),
     #[error("verification check `{0}` is declared more than once")]
     DuplicateId(String),
     #[error("invalid input for verification check `{id}`: {source}")]
@@ -33,6 +35,9 @@ pub struct Manifest {
 pub struct Declaration {
     pub invariant: Option<String>,
     pub inputs: Vec<Input>,
+    /// Historical names are review evidence only. Selection uses current paths.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub build_moves: BTreeMap<RepoPath, RepoPath>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +61,7 @@ struct DeclaredInput {
     kind: InputKind,
     symbol: Option<String>,
     path: String,
+    renamed_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -143,6 +149,68 @@ impl fmt::Display for Reason {
     }
 }
 
+fn input_path(id: &str, raw: &str) -> Result<RepoPath, ManifestError> {
+    let invalid = |source| ManifestError::InvalidInput {
+        id: id.into(),
+        source,
+    };
+    let valid = RepoPath::parse(raw).map_err(invalid)?;
+    let normalized: Utf8PathBuf = valid
+        .as_path()
+        .components()
+        .filter_map(|component| match component {
+            Utf8Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    RepoPath::parse(if normalized.as_str().is_empty() {
+        "."
+    } else {
+        normalized.as_str()
+    })
+    .map_err(invalid)
+}
+
+#[derive(Default)]
+struct BuildMoves {
+    paths: BTreeMap<RepoPath, RepoPath>,
+    endpoints: BTreeSet<RepoPath>,
+}
+
+impl BuildMoves {
+    fn insert(&mut self, old: RepoPath, new: RepoPath) -> bool {
+        if !self.endpoints.insert(old.clone()) || !self.endpoints.insert(new.clone()) {
+            return false;
+        }
+        self.paths.insert(old, new);
+        true
+    }
+}
+
+impl DeclaredInput {
+    fn normalize(self, id: &str, moves: &mut BuildMoves) -> Result<Input, ManifestError> {
+        if self
+            .symbol
+            .as_ref()
+            .is_some_and(|s| s.trim().is_empty() || self.kind != InputKind::Implementation)
+        {
+            return Err(ManifestError::InvalidSymbol(id.into()));
+        }
+        let path = input_path(id, &self.path)?;
+        if let Some(old) = self.renamed_from {
+            let old = input_path(id, &old)?;
+            if self.kind != InputKind::Build || !moves.insert(old, path.clone()) {
+                return Err(ManifestError::InvalidRename(id.into()));
+            }
+        }
+        Ok(Input {
+            kind: self.kind,
+            symbol: self.symbol,
+            path,
+        })
+    }
+}
+
 impl Manifest {
     pub fn parse(text: &str) -> Result<Self, ManifestError> {
         let document: ManifestFile = toml::from_str(text)?;
@@ -159,49 +227,19 @@ impl Manifest {
             {
                 return Err(ManifestError::EmptyInvariant(id));
             }
-            let mut inputs = BTreeSet::new();
-            for input in check.inputs {
-                if input
-                    .symbol
-                    .as_ref()
-                    .is_some_and(|s| s.trim().is_empty() || input.kind != InputKind::Implementation)
-                {
-                    return Err(ManifestError::InvalidSymbol(id));
-                }
-                let valid_path =
-                    RepoPath::parse(&input.path).map_err(|source| ManifestError::InvalidInput {
-                        id: id.clone(),
-                        source,
-                    })?;
-                let normalized: Utf8PathBuf = valid_path
-                    .as_path()
-                    .components()
-                    .filter_map(|component| match component {
-                        Utf8Component::Normal(name) => Some(name),
-                        _ => None,
-                    })
-                    .collect();
-                let path = RepoPath::parse(if normalized.as_str().is_empty() {
-                    "."
-                } else {
-                    normalized.as_str()
-                })
-                .map_err(|source| ManifestError::InvalidInput {
-                    id: id.clone(),
-                    source,
-                })?;
-                inputs.insert(Input {
-                    kind: input.kind,
-                    symbol: input.symbol,
-                    path,
-                });
-            }
+            let mut moves = BuildMoves::default();
+            let inputs = check
+                .inputs
+                .into_iter()
+                .map(|input| input.normalize(&id, &mut moves))
+                .collect::<Result<BTreeSet<_>, _>>()?;
             if checks
                 .insert(
                     id.clone(),
                     Declaration {
                         invariant: check.invariant,
                         inputs: inputs.into_iter().collect(),
+                        build_moves: moves.paths,
                     },
                 )
                 .is_some()
@@ -263,7 +301,10 @@ impl Manifest {
             .collect();
         self.checks
             .into_iter()
-            .map(|(id, Declaration { invariant, inputs })| {
+            .map(|(id, declaration)| {
+                let Declaration {
+                    invariant, inputs, ..
+                } = declaration;
                 let mut reasons = common_reasons.clone();
                 if inputs.is_empty() {
                     reasons.insert(Reason::NoInputsDeclared);
