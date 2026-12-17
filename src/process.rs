@@ -78,6 +78,24 @@ pub fn capture(
 ) -> Result<Output, Failure> {
     let tmp = Scratch::new()?;
     tmp.bind(command, input, merge)?;
+    finish(command, &tmp, timeout, merge)
+}
+
+/// Like [`capture`], but the tool writes its stderr, such as a progress line,
+/// to ours. The returned `stderr` is empty.
+pub fn capture_stdout(command: &mut Command, timeout: u64) -> Result<Output, Failure> {
+    let tmp = Scratch::new()?;
+    tmp.bind(command, None, false)?;
+    command.stderr(Stdio::inherit());
+    finish(command, &tmp, timeout, false)
+}
+
+fn finish(
+    command: &mut Command,
+    tmp: &Scratch,
+    timeout: u64,
+    merge: bool,
+) -> Result<Output, Failure> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

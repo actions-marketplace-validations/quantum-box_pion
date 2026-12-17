@@ -7,6 +7,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use pion::{RepoPath, git};
 use serde_json::Value;
 use std::fs;
+use std::io::IsTerminal;
 use std::process::{Command, ExitCode};
 
 #[derive(clap::Args)]
@@ -84,11 +85,27 @@ fn invoke(
     timeout: u64,
     gate: bool,
 ) -> Result<(Vec<u8>, bool), Failure> {
+    invoke_live(cmd, cwd, timeout, gate, false)
+}
+
+/// Run a tool and, on a terminal, show its stderr as it goes. Without a
+/// terminal its stderr stays in the error message.
+fn invoke_live(
+    cmd: &mut Command,
+    cwd: &Utf8Path,
+    timeout: u64,
+    gate: bool,
+    live: bool,
+) -> Result<(Vec<u8>, bool), Failure> {
     cmd.current_dir(cwd)
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_DIR")
         .env_remove("GIT_INDEX_FILE");
-    let result = process::capture(cmd, None, timeout, false)?;
+    let result = if live && std::io::stderr().is_terminal() {
+        process::capture_stdout(cmd, timeout)?
+    } else {
+        process::capture(cmd, None, timeout, false)?
+    };
     if result.timed_out {
         return Err(format!("{cmd:?} timed out after {timeout}s").into());
     }
@@ -175,7 +192,9 @@ impl Run<'_> {
         }
         let path = self.output.join(name);
         say!("Indexing {name} …");
-        let summary = self.command(pion("index")?.arg("--output").arg(&path), root)?;
+        let mut index = pion("index")?;
+        index.arg("--output").arg(&path);
+        let (summary, _) = invoke_live(&mut index, root, self.args.timeout, false, true)?;
         say!("{}", String::from_utf8_lossy(&summary).trim_end());
         Ok(path)
     }

@@ -367,10 +367,14 @@ function pionQuality({
     const paths = [...edges.keys()].sort();
     const degree = new Map(paths.map((p) => [p, edges.get(p)!.size]));
     for (const out of edges.values()) for (const p of out) degree.set(p, (degree.get(p) ?? 0) + 1);
+    // Edited files come next, then a file a design change names.
+    const edited = new Set([
+      ...changed_rust_paths,
+      ...(before?.changes ?? []).flatMap((c) => (c.site ? [c.site.path] : [c.subject])),
+    ]);
     if (!edges.has(centerPath)) {
-      centerPath = [...paths].sort(
-        (a, b) => Number(touched.has(b)) - Number(touched.has(a)) || degree.get(b)! - degree.get(a)!
-      )[0];
+      const rank = (p: string) => (touched.has(p) ? 2 : edited.has(p) ? 1 : 0);
+      centerPath = [...paths].sort((a, b) => rank(b) - rank(a) || degree.get(b)! - degree.get(a)!)[0];
     }
     const panel = element("div", undefined, "period-graph");
     const label = element("label", "中心ファイル");
@@ -524,15 +528,17 @@ function pionQuality({
   function renderStep(step: Period) {
     const d = step.delta;
     title(step.label);
-    figures([
-      ["索引ファイル", step.files],
-      ["参照", step.edges],
-      ["循環グループ", step.cycles],
-      ["テスト経路あり", step.with_test + " / " + step.functions],
-    ]);
-    if (timeline.length > 1) periodGraph(step);
-    design.timeline(step);
+    const totals = () =>
+      figures([
+        ["索引ファイル", step.files],
+        ["参照", step.edges],
+        ["循環グループ", step.cycles],
+        ["テスト経路あり", step.with_test + " / " + step.functions],
+      ]);
     if (!d) {
+      totals();
+      if (timeline.length > 1) periodGraph(step);
+      design.timeline(step);
       line(
         "比較の起点です。" +
           (timeline.length === 1 ? "以前の解析結果を古い順に --snapshot で指定してください。" : "")
@@ -544,13 +550,17 @@ function pionQuality({
         );
       return;
     }
-    line(timeline[timeline.indexOf(step) - 1].label + " からの変化  ·  " + d.compared + " 関数を照合");
+    // The verdict first: what got worse, then what needs a decision.
+    line(timeline[timeline.indexOf(step) - 1].label + " からの変化");
+    design.timeline(step);
     const change = (a: unknown[], b: unknown[]) => "+" + a.length + " / −" + b.length;
     figures([
       ["参照", change(d.added_edges, d.removed_edges)],
       ["循環グループ", change(d.added_cycles, d.removed_cycles)],
       ["テスト経路", change(d.gained_tests, d.lost_tests)],
     ]);
+    totals();
+    periodGraph(step);
     if (d.added_files.length || d.removed_files.length) {
       line("索引の対象が変わっています。ファイルの追加・削除や、解析範囲の違いも差分に含まれます。", warning);
     }

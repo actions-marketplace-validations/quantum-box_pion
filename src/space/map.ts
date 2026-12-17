@@ -580,6 +580,45 @@ function drawChangedFiles(project: Project, scope: ReturnType<typeof currentChan
     const color = marks[id].removed ? "#ff8194" : isChanged ? "#ffca82" : "#9dbbdf";
     drawMarker(point, radius, color, isChanged ? 1 : depthLight(point.distance), isChanged);
   }
+  // Name every changed file. Neighbours get names only while they stay few.
+  const named = ordered.filter(([id]) => changed.has(id) || affected.size <= 12).reverse();
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#07111f";
+  for (const [id, point] of named) {
+    const isChanged = changed.has(id);
+    ctx.globalAlpha = isChanged ? 1 : 0.75;
+    ctx.font = (isChanged ? "600 " : "") + "12px system-ui";
+    ctx.fillStyle = marks[id].removed ? "#ff8194" : isChanged ? "#ffe2bd" : "#b9cde6";
+    const x = point.x + markerRadius(point, isChanged ? 5 : 3) + 5;
+    ctx.strokeText(marks[id].path, x, point.y + 4);
+    ctx.fillText(marks[id].path, x, point.y + 4);
+  }
+}
+// Frame the changed files. Their neighbours may fall outside the canvas.
+function fitChangeView() {
+  if (elements["structure-view"].value !== "changes" || !workspaceFileGraph.changed.size) return;
+  camera.panX = camera.panY = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    draw();
+    const framed = visibleFilePoints.filter((point) => point.isChanged);
+    const xs = framed.map((point) => point.x);
+    const ys = framed.map((point) => point.y);
+    if (!xs.length) return;
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    if (!pass) {
+      const fill = Math.min(
+        (canvas.clientWidth * 0.3) / Math.max(right - left, 1),
+        (canvas.clientHeight * 0.25) / Math.max(bottom - top, 1)
+      );
+      camera.zoom = Math.max(45, Math.min(700, camera.zoom * fill));
+    } else {
+      // The controls cover the top right. Leave room on the right for the names.
+      camera.panX = canvas.clientWidth * 0.35 - (left + right) / 2;
+      camera.panY = canvas.clientHeight * 0.62 - (top + bottom) / 2;
+    }
+  }
+  draw();
 }
 function clusterOutline(points: Projection[]) {
   const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
@@ -1051,6 +1090,55 @@ function planList(items: (string | Node)[], tag: "ul" | "ol" = "ul") {
   }
   return list;
 }
+// The plan states its reasons in English for the CLI and CI summaries.
+// Show the same facts in Japanese, keeping each path or name as code.
+const planReasons: [RegExp, (...parts: string[]) => (string | Node)[]][] = [
+  [/^changed: (.+)$/, (path) => ["変更したファイル ", planCode(path)]],
+  [/^depends on: (.+)$/, (name) => ["変更の影響を受ける依存 ", planCode(name)]],
+  [/^workspace dependency changed: (.+)$/, (name) => ["ワークスペース共通の依存を変更 ", planCode(name)]],
+  [/^reaches: (.+)$/, (name) => ["変更した定義に届く ", planCode(name)]],
+  [
+    /^workspace-wide input changed: (.+)$/,
+    (path) => ["ワークスペース全体に効く入力を変更 ", planCode(path), "。そのため全テストを実行"],
+  ],
+  [
+    /^could not match the Git line diff to the index: (.+)$/,
+    (path) => ["変更行を索引と照合できなかった ", planCode(path), "。そのため全テストを実行"],
+  ],
+  [
+    /^changed outside every definition: (.+)$/,
+    (site) => ["関数や型の外（use 文など）を変更 ", planCode(site), "。そのため全テストを実行"],
+  ],
+  [/^a reached test has no name: (.+)$/, (test) => ["名前を特定できないテストに届いた ", planCode(test)]],
+  [
+    /^references were not recorded for: (.+)$/,
+    (name) => ["参照が記録されていない ", planCode(name), "。そのため全テストを実行"],
+  ],
+  [
+    /^a changed definition reached no runnable test or scenario$/,
+    () => ["変更した定義から、実行できるテストや API シナリオに届かなかった。そのため全テストを実行"],
+  ],
+  [/^route registration changed: (.+)$/, (name) => ["ルート登録を変更 ", planCode(name)]],
+  [
+    /^(.+) runs all tests, so handlers were not traced$/,
+    (name) => [planCode(name), " は全テストを実行するので、ハンドラは辿っていない"],
+  ],
+  [
+    /^a request could not be tied to a handler, and (.+) is affected$/,
+    (name) => ["リクエストをハンドラに結びつけられず、", planCode(name), " が影響を受ける"],
+  ],
+];
+function planReason(reason: string) {
+  for (const [pattern, render] of planReasons) {
+    const match = pattern.exec(reason);
+    if (!match) continue;
+    const item = document.createElement("span");
+    item.append(...render(...match.slice(1)));
+    item.title = reason;
+    return item;
+  }
+  return reason;
+}
 function planCode(value: string) {
   const code = document.createElement("code");
   code.textContent = value;
@@ -1167,7 +1255,7 @@ function renderTestPlan() {
       features.append("有効にするfeature ", planCode(crate.features.join(", ")));
       detail.append(features);
     }
-    if (crate.reasons.length) detail.append(planList(crate.reasons));
+    if (crate.reasons.length) detail.append(planList(crate.reasons.map(planReason)));
     if (crate.tests.length) {
       const heading = document.createElement("h3");
       heading.textContent = crate.all ? "参照を辿れたテスト" : "選定したテスト";
@@ -1199,7 +1287,7 @@ function renderTestPlan() {
   byId("test-plan-scenarios-title", "summary").textContent = "選定したAPIシナリオ " + scenarios.length + " 件";
   for (const scenario of scenarios) {
     const row = document.createElement("li");
-    row.append(planCode(scenario.path), planList(scenario.reasons));
+    row.append(planCode(scenario.path), planList(scenario.reasons.map(planReason)));
     scenarioList.append(row);
   }
   const diagnosticsList = byId("test-plan-diagnostics-list", "ul");
@@ -1223,7 +1311,6 @@ function renderTestPlan() {
     row.append(planCode(path));
     uncoveredList.append(row);
   }
-  setPanel("plan");
 }
 let sourceCrate: number | null = null;
 let sourceFiles: Record<string, string> = {};
@@ -1817,7 +1904,11 @@ elements.mode.onchange = () => {
   renderSelection();
 };
 elements.kind.onchange = renderSelection;
-elements["structure-view"].onchange = draw;
+elements["structure-view"].onchange = () => {
+  Object.assign(camera, { zoom: 110, panX: 0, panY: 0 });
+  draw();
+  fitChangeView();
+};
 elements.route.onchange = () => {
   routeEnd = elements.route.value === "" ? null : Number(elements.route.value);
   renderSelection();
@@ -1930,7 +2021,10 @@ updateOptions();
 const impact = nodes.map((_, index) => traverse(index, "impact", activeEdges()).queue.length - 1);
 const greatestImpact = impact.indexOf(Math.max(...impact));
 elements.mode.value = "impact";
+// A review with edits starts on what changed rather than the whole workspace.
+if (workspaceFileGraph.changed.size) elements["structure-view"].value = "changes";
 choose(greatestImpact < 0 ? null : greatestImpact);
 renderGraphMode();
 renderTestPlan();
+fitChangeView();
 pionInsights();
