@@ -38,7 +38,8 @@ function pionInsights() {
     return value;
   }
   function open() {
-    if (!view && insights?.files.length) activate("files");
+    const compared = insights?.quality.timeline.at(-1)?.delta;
+    if (!view && insights?.files.length) activate(compared ? "timeline" : "files");
     dialog.showModal();
     if (view && !matchMedia("(max-width: 700px)").matches) query.focus();
   }

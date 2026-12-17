@@ -469,22 +469,8 @@ function pionDesign({
   }
 
   function timeline(step: Period) {
-    renderTrend(step);
     const d = step.delta;
-    if (!d) return;
-    if (!d.comparable)
-      line(
-        "設計品質の判定は保留です。前後のコードを照合できた関数がありません。比較元の記録、索引と移動した定義を確認してください。",
-        warning
-      );
-    else line("前後のソースを比較できた関数  ·  " + d.profiles_compared + " 件");
-    line(
-      "照合できなかった関数  ·  前 " +
-        d.unmatched_before +
-        " 件  ·  後 " +
-        d.unmatched_after +
-        " 件。追加・削除や同名の定義も含みます。"
-    );
+    if (!d) return renderTrend(step);
     const change = (c: MetricChange) => {
       const block = element("div", undefined, "design-access");
       const label = labels[c.metric] ?? c.metric;
@@ -516,6 +502,14 @@ function pionDesign({
       }
       return block;
     };
+    const count = (direction: string) => d.changes.filter((c) => c.direction === direction).length;
+    if (d.comparable)
+      line(
+        ["品質基準に抵触 " + count("regression"), "判断が必要 " + count("review"), "改善 " + count("improvement")]
+          .map((text) => text + " 件")
+          .join(" · "),
+        count("regression") ? warning : ok
+      );
     for (const [direction, label] of [
       ["regression", "品質基準に抵触"],
       ["improvement", "改善した指標"],
@@ -527,6 +521,21 @@ function pionDesign({
         change
       );
     }
+    if (!d.changes.length && d.comparable) line("設計指標に変化はありません。", ok);
+    if (!d.comparable)
+      line(
+        "設計品質の判定は保留です。前後のコードを照合できた関数がありません。比較元の記録、索引と移動した定義を確認してください。",
+        warning
+      );
+    else line("前後のソースを比較できた関数  ·  " + d.profiles_compared + " 件");
+    line(
+      "照合できなかった関数  ·  前 " +
+        d.unmatched_before +
+        " 件  ·  後 " +
+        d.unmatched_after +
+        " 件。追加・削除や同名の定義も含みます。"
+    );
+    renderTrend(step);
   }
 
   const views: DesignViews = {
