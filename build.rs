@@ -7,7 +7,14 @@ fn main() {
     let mut node = Command::new("node");
     node.args(["--experimental-strip-types", "scripts/compile-space.mts"])
         .arg(env::var_os("OUT_DIR").unwrap());
-    for name in ["map", "similarity", "design", "quality", "insights"] {
+    for name in [
+        "map",
+        "similarity",
+        "design",
+        "quality",
+        "insights",
+        "workbench",
+    ] {
         let path = format!("src/space/{name}.ts");
         println!("cargo::rerun-if-changed={path}");
         node.arg(path);

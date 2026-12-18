@@ -89,6 +89,7 @@ pub(super) struct Quality {
     pub trace: Option<Comparison>,
     pub label: Option<String>,
     pub timeline: Vec<Step>,
+    pub findings: crate::findings::Findings,
 }
 
 #[derive(Debug, Serialize)]
@@ -290,7 +291,16 @@ impl Review {
             &roots,
             options.embeddings.as_deref(),
         )?;
+        let changes = graph.history.as_ref().map(|_| {
+            graph
+                .files
+                .iter()
+                .map(|f| (f.path.as_path().as_str(), f.changes.unwrap_or_default()))
+                .collect()
+        });
+        let findings = crate::findings::find(&design.modules, changes.as_ref());
         let quality = Quality {
+            findings,
             similarity,
             test_targets,
             inputs,
