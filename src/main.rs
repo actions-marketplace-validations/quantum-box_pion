@@ -34,6 +34,7 @@ mod quality;
 mod reuse;
 mod review;
 mod selection;
+mod serve;
 use selection::{Level, Selected, Selecting, two_revisions};
 mod similarity;
 mod source;
@@ -300,6 +301,11 @@ fn write_space(args: &space::Args) -> Result<ExitCode, Failure> {
     let plan = args.plan.as_deref().map(read_saved_plan).transpose()?;
     space::write(args, plan.as_ref())?;
     say!("{}", args.output);
+    if let Some(address) = args.serve {
+        let listener = std::net::TcpListener::bind(address)?;
+        say!("serving http://{} (Ctrl-C to stop)", listener.local_addr()?);
+        serve::serve(&listener, &args.output)?;
+    }
     Ok(ExitCode::SUCCESS)
 }
 

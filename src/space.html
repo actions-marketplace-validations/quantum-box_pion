@@ -77,7 +77,6 @@ canvas:active { cursor: grabbing; }
 .legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-bottom: 3px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; overflow-wrap: anywhere; }
 .legend span::before { content: ""; flex: none; background: var(--color); width: 8px; height: 8px; border-radius: 50%; }
-#scene { position: fixed; inset: 0; }
 #scene #graph-viewport { position: absolute; inset: 0; }
 #scene canvas { height: 100%; }
 #scene #scene-controls {
@@ -202,11 +201,32 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
   .filters label:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
 }
 
-/* Quality view: an editor layout over the map. */
-#activity { position: fixed; z-index: 30; inset: 0 auto 0 0; width: 48px; display: flex; flex-direction: column; gap: 6px; padding: 10px 5px; background: #0a0f18; border-right: 1px solid var(--border); }
-#activity button { padding: 8px 0; font-size: .72rem; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
-#activity button[aria-pressed=true] { color: #edf3fc; background: var(--surface); border-color: var(--border); }
-#scene { left: 48px; }
+/* An editor window: activity bar, explorer, editor tabs, problems panel and
+   status bar. Every view fills the editor area those leave free. */
+:root { --act: 48px; --side: 280px; --tabs: 35px; --panel: 30vh; --status: 22px; --editor-left: calc(var(--act) + var(--side)); }
+:root.no-side { --side: 0px; }
+:root.no-panel { --panel: 0px; }
+:root.no-quality { --act: 0px; --side: 0px; --panel: 0px; --status: 0px; }
+#tabs { position: fixed; z-index: 30; top: 0; left: var(--editor-left); right: 0; height: var(--tabs); display: flex; overflow-x: auto; scrollbar-width: none; background: #0a0f18; }
+#tabs::after { content: ""; flex: 1; border-bottom: 1px solid var(--border); }
+#tabs [role=tab] { flex: none; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 6px 0 12px; font-size: .8rem; color: var(--muted); background: #0e1520; border: 0; border-right: 1px solid var(--border); border-top: 1px solid transparent; border-bottom: 1px solid var(--border); cursor: pointer; }
+#tabs [role=tab]:hover { color: #edf3fc; }
+#tabs [role=tab][aria-selected=true] { color: #edf3fc; background: #0c111b; border-top-color: #6ea8fe; border-bottom-color: transparent; }
+#tabs .tab-preview .tab-name { font-style: italic; }
+.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-icon { flex: none; font: 700 .62rem var(--mono); color: #e0a85a; }
+.tab-icon.tab-map { color: #6ea8fe; font-size: .8rem; }
+.tab-icon.tab-review { color: #c586c0; font-size: .8rem; }
+.tab-close { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; font-size: .9rem; visibility: hidden; }
+#tabs [role=tab]:is(:hover, [aria-selected=true]) .tab-close { visibility: visible; }
+.tab-close:hover { background: #24324a; }
+#activity-bar { position: fixed; z-index: 30; top: 0; left: 0; bottom: var(--status); width: var(--act); display: flex; flex-direction: column; align-items: center; padding-top: 4px; background: #070b12; border-right: 1px solid var(--border); overflow: hidden; }
+:root.no-quality #activity-bar { display: none; }
+#activity-bar button { width: var(--act); height: 46px; display: grid; place-items: center; color: #6f7f96; background: none; border: 0; border-left: 2px solid transparent; cursor: pointer; }
+#activity-bar button:hover { color: #edf3fc; }
+#activity-bar button[aria-pressed=true] { color: #edf3fc; border-left-color: #edf3fc; }
+#activity-bar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#scene, .wb-editor, #insights:not(:modal) { position: fixed; top: var(--tabs); left: var(--editor-left); right: 0; bottom: calc(var(--panel) + var(--status)); }
 /* Details open in a right-hand pane, as in an editor, and the map makes room. */
 #scene { --pane: min(620px, 48%); }
 #side-pane {
@@ -258,26 +278,26 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 #crate-filters.reviewing ~ #scene-toolbar :is(#toggle-filters, #browse-details, #file-dependencies) { display: none; }
 #side-pane #source-panel:not([hidden]) { display: flex; flex-direction: column; }
 #side-pane #source-lines { max-height: none; flex: 1; min-height: 12em; }
-#workbench { position: fixed; z-index: 20; inset: 0 0 0 48px; display: grid; grid-template: "tree editor" minmax(0, 1fr) "problems problems" minmax(140px, 32%) "status status" auto / minmax(220px, 300px) minmax(0, 1fr); background: #0c111b; }
 #workbench h2 { font-size: .72rem; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
-.wb-explorer { grid-area: tree; overflow: auto; padding: 10px 6px; background: #0e1520; border-right: 1px solid var(--border); }
-.wb-explorer h2 { padding: 0 6px 6px; }
-:is(.wb-crate, .wb-file, .wb-problem, .wb-chip) { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
-.wb-crate, .wb-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border-radius: 4px; }
-.wb-file { padding-left: 22px; font-size: .82rem; }
-:is(.wb-crate, .wb-file, .wb-problem):hover { background: #172235; }
+.wb-explorer { position: fixed; z-index: 20; top: 0; bottom: var(--status); left: var(--act); width: var(--side); overflow: auto; padding: 0 6px 10px; background: #0e1520; border-right: 1px solid var(--border); }
+:root.no-side .wb-explorer { display: none; }
+.wb-explorer h2 { position: sticky; top: 0; z-index: 1; height: var(--tabs); display: flex; align-items: center; margin: 0 -6px 4px; padding: 0 12px; background: #0e1520; text-transform: uppercase; }
+:is(.wb-crate, .wb-dir, .wb-file, .wb-problem, .wb-chip) { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+.wb-crate, .wb-dir, .wb-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border-radius: 4px; }
+.wb-dir, .wb-file { font-size: .82rem; }
+:is(.wb-crate, .wb-dir, .wb-file, .wb-problem):hover { background: #172235; }
 :is(.wb-file, .wb-problem)[aria-current=true] { background: #1d2d45; }
 .wb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-chevron { width: 10px; color: var(--muted); }
 .wb-bar { height: 4px; border-radius: 2px; background: #e0a85a; flex: none; }
-.wb-more { display: block; padding: 2px 22px 6px; }
 .wb-badge { flex: none; padding: 0 6px; border-radius: 8px; font-size: .7rem; line-height: 1.6; }
 .wb-danger { color: #ffb4b4; background: #4a1f25; }
 .wb-warning { color: #ffd59a; background: #46351a; }
 .wb-advice, .wb-count { color: #c5d3e6; background: #24324a; }
 .wb-edited { color: #a9d2ff; background: #1b3350; }
-.wb-editor { grid-area: editor; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-#wb-tab { padding: 7px 14px; font: .8rem var(--mono); color: var(--muted); border-bottom: 1px solid var(--border); background: #0e1520; }
+.wb-editor { z-index: 20; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0c111b; }
+#wb-crumbs { padding: 4px 14px; font-size: .78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-crumb-sep { margin: 0 4px; opacity: .6; }
 #wb-summary { padding: 10px 14px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
 .wb-verdict { display: grid; gap: 2px; justify-items: start; }
 .wb-next, .wb-facts { color: var(--muted); font-size: .82rem; }
@@ -295,28 +315,33 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 .wb-no { width: 52px; flex: none; padding-right: 12px; text-align: right; color: #5d6f88; user-select: none; }
 .wb-lens { padding: 4px 0 0 64px; font: .72rem system-ui, sans-serif; color: var(--muted); }
 .wb-lens.wb-untested { color: #ffd59a; }
-.wb-problems { grid-area: problems; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); }
-.wb-problems-head { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.wb-problems { position: fixed; z-index: 20; left: var(--editor-left); right: 0; bottom: var(--status); height: var(--panel); display: flex; flex-direction: column; min-height: 0; background: #0c111b; border-top: 1px solid var(--border); }
+:root.no-panel .wb-problems { display: none; }
+.wb-problems-head { display: flex; text-transform: none; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.wb-problems-head h2 { flex: none; margin: 0; padding-bottom: 2px; white-space: nowrap; color: #edf3fc; border-bottom: 1px solid #6ea8fe; }
 #wb-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .wb-chip { padding: 1px 10px; font-size: .75rem; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); }
 .wb-chip[aria-pressed=true] { color: #edf3fc; background: var(--surface); }
 #wb-problems { overflow: auto; }
-.wb-problem { display: grid; grid-template-columns: 10px 190px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; padding: 4px 12px; font-size: .82rem; }
+.wb-problem { display: grid; grid-template-columns: 10px 150px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; padding: 4px 12px; font-size: .82rem; }
+.wb-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-dot { width: 8px; height: 8px; border-radius: 50%; }
 .wb-dot.wb-danger { background: #ff8a8a; }
 .wb-dot.wb-warning { background: #f1b45f; }
 .wb-dot.wb-advice { background: #8ea4c2; }
 .wb-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .wb-detail code { color: #edf3fc; }
-#wb-status { grid-area: status; padding: 4px 12px; font-size: .74rem; color: var(--muted); background: #0e1520; border-top: 1px solid var(--border); }
-@media (max-width: 700px) { #workbench { grid-template: "editor" minmax(0, 1fr) "problems" 35% "status" auto / 1fr; } .wb-explorer { display: none; } }
+#wb-status { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--status); display: flex; align-items: center; gap: 18px; padding: 0 10px; font-size: .74rem; color: #fff; background: #007acc; white-space: nowrap; overflow: hidden; }
+#wb-status span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { :root { --act: 0px; --side: 0px; } #activity-bar, .wb-explorer { display: none; } }
 </style>
 </head>
 <body>
-<nav id="activity" aria-label="表示"><button type="button" data-mode="quality" aria-pressed="false">品質</button><button type="button" data-mode="structure" aria-pressed="false">構造</button></nav>
+<nav id="activity-bar" aria-label="アクティビティ"><button type="button" id="toggle-explorer" aria-pressed="true" title="エクスプローラー (Ctrl+B)" aria-label="エクスプローラー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></button><button type="button" id="toggle-problems" aria-pressed="true" title="問題パネル (Ctrl+J)" aria-label="問題パネル"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg></button></nav>
+<div id="tabs" role="tablist" aria-label="エディター"><button type="button" role="tab" data-mode="structure" aria-selected="false"><span class="tab-icon tab-map" aria-hidden="true">◈</span><span class="tab-name">構造</span></button><button type="button" role="tab" data-mode="review" aria-selected="false"><span class="tab-icon tab-review" aria-hidden="true">☰</span><span class="tab-name">設計レビュー</span></button></div>
 <div id="workbench" hidden>
-<aside class="wb-explorer" aria-labelledby="wb-tree-title"><h2 id="wb-tree-title">クレート（バーは複雑さの合計）</h2><div id="wb-tree"></div></aside>
-<section class="wb-editor" aria-label="選んだファイル"><div id="wb-tab"></div><div id="wb-summary"></div><div id="wb-code"></div></section>
+<aside class="wb-explorer" aria-labelledby="wb-tree-title"><h2 id="wb-tree-title" title="バーは複雑さの合計">エクスプローラー</h2><div id="wb-tree"></div></aside>
+<section class="wb-editor" aria-label="選んだファイル"><nav id="wb-crumbs" aria-label="パス"></nav><div id="wb-summary"></div><div id="wb-code"></div></section>
 <section class="wb-problems" aria-labelledby="wb-problems-title"><div class="wb-problems-head"><h2 id="wb-problems-title">問題</h2><div id="wb-filters"></div></div><div id="wb-problems"></div></section>
 <footer id="wb-status"></footer>
 </div>

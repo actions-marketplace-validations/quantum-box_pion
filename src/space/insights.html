@@ -67,6 +67,8 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
   box-shadow: 0 24px 90px #0009;
   overflow: auto;
 }
+/* Shown as the review tab in the editor area, not as a modal. */
+#insights:not(:modal) { position: fixed; z-index: 25; top: var(--tabs); left: var(--editor-left); right: 0; bottom: calc(var(--panel) + var(--status)); width: auto; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 #insights::backdrop { background: #030a14ab; backdrop-filter: blur(4px); }
 #insights button { transition: background-color .12s, border-color .12s; }
 #insights button:active { background: #2f5278; }

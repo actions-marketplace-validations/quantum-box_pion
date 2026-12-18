@@ -17,16 +17,37 @@
     return el;
   }
   try {
-    // The quality view opens first; the map is one click away.
+    // The quality view opens first, laid out as an editor window; the map
+    // and the review are editor tabs beside the files.
+    require(document.querySelector("#wb-tree .wb-dir[aria-expanded=true]"), "Folders of the open file not expanded");
     const file = visible("#wb-tree .wb-file");
     file.click();
-    require(visible("#wb-tab").textContent === file.dataset.path, "Wrong file in the editor");
+    const path = file.dataset.path!;
+    require(visible("#wb-crumbs").dataset.path === path, "Wrong file in the editor");
+    const opened = visible("#tabs [data-mode=file][aria-selected=true]");
+    require(opened.dataset.path === path && opened.classList.contains("tab-preview"), "File not opened in a preview tab");
     require(visible("#wb-summary").innerText.includes("分岐の合計"), "Missing file figures");
     require(visible("#wb-code").innerText.includes("分岐 "), "Missing function figures");
     require(document.querySelector("#wb-code .wb-kw"), "Missing syntax highlighting");
     require(visible("#wb-status").innerText.includes("ファイルを判定"), "Missing thresholds");
-    visible("#activity [data-mode=structure]").click();
-    require(document.querySelector("#workbench[hidden]"), "Quality view still covers the map");
+    visible("#toggle-explorer").click();
+    require(!document.querySelector("#wb-tree")!.getClientRects().length, "Explorer did not hide");
+    visible("#toggle-explorer").click();
+    visible("#tabs [data-mode=structure]").click();
+    require(document.querySelector(".wb-editor[hidden]"), "File still covers the map");
+    require(document.querySelector("#tabs [data-mode=structure][aria-selected=true]"), "Map tab not selected");
+    require(visible("#wb-problems").childElementCount, "Problems left with the file");
+    visible("#tabs [data-mode=review]").click();
+    require(document.querySelector("#tabs [data-mode=review][aria-selected=true]") &&
+      !document.querySelector("#insights:modal"), "Review is not a tab");
+    opened.click();
+    require(document.querySelector("#tabs [data-mode=file][aria-selected=true]") === opened &&
+      !document.querySelector("#insights[open]"), "File tab did not come back");
+    visible("#tabs [data-mode=file][aria-selected=true] .tab-close").click();
+    require(!document.querySelector("#tabs [data-mode=file]") &&
+      document.querySelector("#tabs [aria-selected=true]"), "Closing the tab left nothing selected");
+    visible("#tabs [data-mode=structure]").click();
+    require(!document.querySelector("#insights[open]"), "Review still open on the map tab");
     visible("#browse-insights").click();
     const modal = visible("#insights[open]").getBoundingClientRect();
     require(modal.width > 0 &&

@@ -40,10 +40,11 @@ function pionInsights() {
   function open() {
     const compared = insights?.quality.timeline.at(-1)?.delta;
     if (!view && insights?.files.length) activate(compared ? "timeline" : "files");
-    dialog.showModal();
+    selectView("review");
     if (view && !matchMedia("(max-width: 700px)").matches) query.focus();
   }
   byId("browse-insights", "button").onclick = back.onclick = open;
+  required(document.querySelector<HTMLButtonElement>("#tabs [data-mode=review]"), "review tab").onclick = open;
   if (!insights?.files.length) {
     byId("insights-scope", "p").textContent = insights
       ? "索引と一致する Rust ファイルがありません。対象のワークスペースを確認してください。"
