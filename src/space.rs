@@ -45,6 +45,9 @@ pub(super) struct Args {
     /// Inspect up to N recent non-merge commits touching Rust files (1-5000)
     #[arg(long, value_name = "N", requires = "scip", value_parser = clap::value_parser!(u32).range(1..=5000))]
     history: Option<u32>,
+    /// After writing, serve the page on this local address until stopped
+    #[arg(long, value_name = "ADDRESS", num_args = 0..=1, default_missing_value = "127.0.0.1:8765")]
+    pub(super) serve: Option<std::net::SocketAddr>,
     #[command(flatten)]
     quality: Options,
 }
