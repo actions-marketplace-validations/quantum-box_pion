@@ -142,8 +142,8 @@ interface Gesture {
   start: PointerFrame;
   previous: PointerFrame;
   moved: boolean;
-  /** A right or middle button drag moves the view instead of turning it. */
-  pan: boolean;
+  /** A right or middle button drag turns the view instead of moving it. */
+  turn: boolean;
 }
 
 let selected: number | null = null;
@@ -708,7 +708,15 @@ function separate(points: Point[], radii: number[], margin: number) {
 // ring, grouped by crate. Lines are real dependencies: cyan inside the crate,
 // green to what a changed file depends on, blue from what depends on it.
 let hoveredStar: number | null = null;
-let constellationLayout: { key: string; stars: Map<number, Point3>; groups: { name: string; at: Point3; outer: boolean }[] } | null =
+// `weight` ranks names when there is no room for all of them: changed files
+// for a directory, touched files for another crate.
+interface ConstellationGroup {
+  name: string;
+  at: Point3;
+  outer: boolean;
+  weight: number;
+}
+let constellationLayout: { key: string; stars: Map<number, Point3>; groups: ConstellationGroup[] } | null =
   null;
 function layOutConstellation(scope: ReturnType<typeof currentChangeScope>, home: number | null, degree: Map<number, number>) {
   const { changeMarks: marks, changed, affected } = scope;
@@ -726,7 +734,7 @@ function layOutConstellation(scope: ReturnType<typeof currentChangeScope>, home:
     groups.set(name, [...(groups.get(name) ?? []), id]);
   }
   const stars = new Map<number, Point3>();
-  const groups: { name: string; at: Point3; outer: boolean }[] = [];
+  const groups: ConstellationGroup[] = [];
   // Files of a group fill a small sphere, most connected first.
   const place = (ids: number[], centre: Point3, size: number) =>
     ids.sort(byDegree).forEach((id, i) => {
@@ -752,7 +760,12 @@ function layOutConstellation(scope: ReturnType<typeof currentChangeScope>, home:
     const depth = name === "." ? 0 : name.split("/").length - 1;
     const centre = { x: centres[i].x, y: 90 - depth * 90, z: centres[i].y };
     place(ids, centre, sizes[i]);
-    groups.push({ name, at: { ...centre, y: centre.y + sizes[i] * 0.7 + 12 }, outer: false });
+    groups.push({
+      name,
+      at: { ...centre, y: centre.y + sizes[i] * 0.7 + 12 },
+      outer: false,
+      weight: ids.filter((id) => changed.has(id)).length,
+    });
   });
   // Other crates on a ring around them, each given an arc for its files.
   const reach = Math.max(80, ...centres.map((centre, i) => Math.hypot(centre.x, centre.y) + sizes[i])) + 110;
@@ -771,6 +784,7 @@ function layOutConstellation(scope: ReturnType<typeof currentChangeScope>, home:
       name,
       at: { x: Math.cos(angle) * (reach + 40), y: lift + size + 10, z: Math.sin(angle) * (reach + 40) },
       outer: true,
+      weight: ids.length,
     });
   }
   constellationLayout = { key, stars, groups };
@@ -851,13 +865,14 @@ function drawConstellation(scope: ReturnType<typeof currentChangeScope>, project
     visibleFilePoints.push({ ...star, radius: 4, file: marks[id], isChanged: changed.has(id) });
   }
   ctx.globalCompositeOperation = "source-over";
-  // Names: the hovered file, constellations and crates, then the most
-  // depended-on changed files.
+  // Names: the hovered file and its directory first, then directories with
+  // the most changes, other crates, and the most depended-on changed files.
+  // Directories show their last part only; zooming in makes room for more.
   const placed: DOMRect[] = [];
   const label = (text: string, point: Point, font: string, color: string) => {
     ctx.font = font;
     const textWidth = ctx.measureText(text).width;
-    const box = new DOMRect(point.x - textWidth / 2 - 2, point.y - 12, textWidth + 4, 16);
+    const box = new DOMRect(point.x - textWidth / 2 - 8, point.y - 15, textWidth + 16, 21);
     if (placed.some((other) => overlaps(box, other))) return;
     placed.push(box);
     ctx.globalAlpha = 1;
@@ -869,33 +884,68 @@ function drawConstellation(scope: ReturnType<typeof currentChangeScope>, project
   ctx.lineJoin = "round";
   ctx.strokeStyle = "#050a14";
   ctx.textAlign = "center";
+  const inner = groups.filter((group) => !group.outer).sort((a, b) => b.weight - a.weight);
+  const outer = groups.filter((group) => group.outer).sort((a, b) => b.weight - a.weight);
+  const tail = (name: string, parts: number) => name.split("/").slice(-parts).join("/");
+  const short = (name: string) =>
+    inner.some((other) => other.name !== name && tail(other.name, 1) === tail(name, 1)) ? tail(name, 2) : tail(name, 1);
+  const room = Math.round((10 * camera.zoom) / DEFAULT_ZOOM);
   if (hoveredStar !== null && projected.has(hoveredStar)) {
     const point = projected.get(hoveredStar)!;
-    label(marks[hoveredStar].label, { x: point.x, y: point.y - 12 }, "600 12px system-ui", "#ffffff");
+    label(marks[hoveredStar].label, { x: point.x, y: point.y - 14 }, "600 12px system-ui", "#ffffff");
+    const home = inner.find((group) => marks[hoveredStar!].path.startsWith(group.name + "/"));
+    if (home) label(home.name, at(home.at), "600 12px system-ui", "#d6ecff");
   }
-  for (const group of groups)
-    label(group.name, at(group.at), group.outer ? "11px system-ui" : "600 11px system-ui", group.outer ? "#b4a8ff" : "#9fd0ff");
-  const named = [...changed].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0)).slice(0, 18);
+  for (const group of inner.slice(0, room)) label(short(group.name), at(group.at), "600 11px system-ui", "#9fd0ff");
+  for (const group of outer) label(group.name, at(group.at), "11px system-ui", "#b4a8ff");
+  const named = [...changed].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0)).slice(0, room);
   for (const id of named) {
     const point = projected.get(id)!;
-    label(marks[id].path.split("/").pop()!, { x: point.x, y: point.y + 16 }, "11px system-ui", "#ffe2bd");
+    // `mod.rs` and friends say nothing alone, so they keep their directory.
+    const parts = marks[id].path.split("/");
+    const name = /^(mod|lib|main)[.]rs$/.test(parts.at(-1)!) ? parts.slice(-2).join("/") : parts.at(-1)!;
+    label(name, { x: point.x, y: point.y + 16 }, "11px system-ui", "#ffe2bd");
   }
   ctx.textAlign = "start";
 }
 // Clicking a galaxy flies into it, then shows its constellations.
 function flyInto(crate: number, centre: Point) {
+  fly(1.12, centre, () => {
+    changeCrate.value = String(crate);
+    changeCrate.onchange!(new Event("change"));
+  });
+}
+// Leaving a crate pulls back out of its constellations, then the galaxies
+// settle from close in, so the way out mirrors the way in.
+function flyOut() {
+  fly(1 / 1.12, { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, () => {
+    changeCrate.value = "";
+    fitChangeView();
+    const target = camera.zoom;
+    const start = performance.now();
+    const settle = (now: number) => {
+      const progress = Math.min(1, (now - start) / 450);
+      camera.zoom = target * (1 + 0.8 * (1 - progress) ** 3);
+      draw();
+      if (progress < 1) requestAnimationFrame(settle);
+    };
+    requestAnimationFrame(settle);
+  });
+}
+// Zooms by `factor` each frame while the map fades out, switches the view
+// with `then`, and fades the new view in.
+function fly(factor: number, centre: Point, then: () => void) {
   const start = performance.now();
   const step = (now: number) => {
     const progress = Math.min(1, (now - start) / 450);
-    zoomBy(1.12, centre);
+    zoomBy(factor, centre);
     canvas.style.opacity = String(1 - progress * 0.9);
     draw();
     if (progress < 1) {
       requestAnimationFrame(step);
       return;
     }
-    changeCrate.value = String(crate);
-    changeCrate.onchange!(new Event("change"));
+    then();
     canvas.style.transition = "opacity .4s";
     requestAnimationFrame(() => (canvas.style.opacity = "1"));
     setTimeout(() => (canvas.style.transition = ""), 450);
@@ -1190,8 +1240,8 @@ function fitChangeView() {
   camera.panX = camera.panY = 0;
   if (currentChangeScope().space) {
     // The controls cover the top right, so start a little lower.
-    camera.zoom = DEFAULT_ZOOM;
-    camera.panY = canvas.clientHeight * 0.08;
+    // Looking down at an angle shows the layers as height from the start.
+    Object.assign(camera, { yaw: 15, pitch: 34, zoom: DEFAULT_ZOOM, panY: canvas.clientHeight * 0.08 });
     draw();
     return;
   }
@@ -1617,6 +1667,21 @@ function showTooltip(event: PointerEvent) {
 }
 const crateFilters = byId("crate-filters", "div");
 const toggleFilters = byId("toggle-filters", "button");
+const changeBack = byId("change-back", "button");
+function zoomedIntoChange() {
+  return elements["structure-view"].value === "changes" && (changeFile.value !== "" || changeCrate.value !== "");
+}
+// Steps back out of a change: from one file to its crate, then to all crates.
+function zoomOutOfChange() {
+  hoveredStar = null;
+  if (changeFile.value || !changeCrate.value) {
+    changeFile.value = "";
+    fitChangeView();
+    return;
+  }
+  flyOut();
+}
+changeBack.onclick = zoomOutOfChange;
 const browseDetails = byId("browse-details", "button");
 const browseSource = byId("browse-source", "button");
 const detailsPanel = byId("details-panel", "aside");
@@ -1627,8 +1692,21 @@ const sceneFooter = required(document.querySelector<HTMLElement>(".scene-footer"
 const pointers = new Map<number, Point>();
 let gesture: Gesture | null = null;
 let openPanel: Panel | null = null;
+// The panels live in a right-hand pane with editor-style tabs.
+const sidePane = byId("side-pane", "aside");
+byId("pane-body", "div").append(detailsPanel, byId("source-panel", "section"), testPlanPanel);
+const paneTabs = [...sidePane.querySelectorAll<HTMLButtonElement>("[data-panel]")];
+for (const tab of paneTabs) tab.onclick = () => setPanel(tab.dataset.panel as Panel);
+byId("pane-close", "button").onclick = () => setPanel(null);
 function setPanel(panel: Panel | null) {
   openPanel = panel;
+  sidePane.hidden = panel === null;
+  byId("scene", "main").classList.toggle("pane-open", panel !== null);
+  for (const tab of paneTabs) {
+    const name = tab.dataset.panel;
+    tab.setAttribute("aria-selected", String(name === panel));
+    if (name === "plan") tab.hidden = !testPlan;
+  }
   detailsPanel.hidden = panel !== "details";
   sourceUI["source-panel"].hidden = panel !== "source";
   testPlanPanel.hidden = panel !== "plan";
@@ -1641,6 +1719,7 @@ function renderGraphMode() {
   byId("browse-insights", "button").hidden = viewingCode;
   crateFilters.hidden = viewingCode;
   toggleFilters.hidden = viewingCode;
+  if (viewingCode) changeBack.hidden = true;
   browseDetails.hidden = viewingCode;
   browseSource.hidden = viewingCode;
   browseTestPlan.hidden = viewingCode || !testPlan;
@@ -1652,13 +1731,9 @@ function renderGraphMode() {
 }
 document.addEventListener("keydown", (event) => {
   if (byId("insights", "dialog")?.open) return;
-  const zoomedIn = elements["structure-view"].value === "changes" && (changeFile.value || changeCrate.value);
-  if (event.key === "Escape" && !openPanel && !codeGraph && zoomedIn) {
+  if (event.key === "Escape" && !openPanel && !codeGraph && zoomedIntoChange()) {
     event.preventDefault();
-    if (changeFile.value) changeFile.value = "";
-    else changeCrate.value = "";
-    hoveredStar = null;
-    fitChangeView();
+    zoomOutOfChange();
     return;
   }
   if (event.key !== "Escape" || (!openPanel && !codeGraph)) return;
@@ -1673,7 +1748,7 @@ const sourceUI = {
   "source-panel": byId("source-panel", "section"),
   "source-title": byId("source-title", "h2"),
   "source-status": byId("source-status", "p"),
-  "source-controls": byId("source-controls", "div"),
+  "source-controls": byId("source-controls", "nav"),
   "file-query": byId("file-query", "input"),
   "source-file": byId("source-file", "select"),
   "source-symbol": byId("source-symbol", "select"),
@@ -2127,6 +2202,7 @@ function openSource(index: number | null) {
   symbolLinks.replaceChildren();
   if (index === null) return;
   sourceUI["source-title"].textContent = nodes[index].name + " のソースコード";
+  byId("crumb-crate", "span").textContent = nodes[index].name;
   const files = sourcePayload[index];
   if (!files) {
     sourceUI["source-status"].textContent = "収録されたRustファイルはありません。";
@@ -2157,7 +2233,10 @@ function renderFile() {
   const path = sourceUI["source-file"].value;
   const viewer = sourceUI["source-lines"];
   const symbols = sourceUI["source-symbol"];
-  symbols.replaceChildren(new Option("宣言を選択…", ""));
+  symbols.replaceChildren(new Option("宣言…", ""));
+  // The editor tab names the open file.
+  const tab = document.querySelector<HTMLButtonElement>('#side-pane [data-panel="source"]');
+  if (tab) tab.textContent = path ? path.split("/").pop()! : "ソースコード";
   viewer.replaceChildren();
   viewer.hidden = !path;
   codeOpen.disabled = !path;
@@ -2438,6 +2517,8 @@ function draw() {
   const changeScope = changeView ? currentChangeScope() : null;
   changeFileLabel.hidden = !changeView || !workspaceFileGraph.changed.size;
   crateFilters.classList.toggle("reviewing", changeView);
+  changeBack.hidden = !zoomedIntoChange();
+  changeBack.textContent = changeFile.value && changeCrate.value ? "← クレートに戻る" : "← 全体に戻る";
   changeCrateLabel.hidden = changeFileLabel.hidden || changeCrate.options.length < 3;
   changeEdgeLabel.hidden = !changeView || !dependency_changes;
   mapHelp.hidden = changeView;
@@ -2643,12 +2724,12 @@ canvas.addEventListener(
     const rect = canvas.getBoundingClientRect();
     if (event.ctrlKey || event.metaKey) {
       zoomBy(Math.exp(-event.deltaY * units * 0.004), { x: event.clientX - rect.left, y: event.clientY - rect.top });
-    } else if (event.shiftKey || codeGraph) {
-      orbit(event.deltaX * units * 0.35, -event.deltaY * units * 0.35);
-    } else {
-      // Scrolling, or a two-finger swipe on a trackpad, moves the view.
+    } else if (event.shiftKey && !codeGraph) {
       camera.panX -= event.deltaX * units;
       camera.panY -= event.deltaY * units;
+    } else {
+      // Scrolling, or a two-finger swipe on a trackpad, turns the view.
+      orbit(-event.deltaX * units * 0.2, -event.deltaY * units * 0.2);
     }
     draw();
   },
@@ -2670,7 +2751,7 @@ canvas.onpointerdown = (event) => {
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (!gesture) {
     const frame = pointerFrame();
-    gesture = { start: frame, previous: frame, moved: false, pan: event.button !== 0 };
+    gesture = { start: frame, previous: frame, moved: false, turn: event.button !== 0 };
   } else {
     gesture.previous = pointerFrame();
     gesture.moved = true;
@@ -2689,11 +2770,13 @@ canvas.onpointermove = (event) => {
   const { previous } = gesture;
   const dx = frame.x - previous.x;
   const dy = frame.y - previous.y;
-  if ((event.shiftKey || gesture.pan) && !codeGraph) {
+  // Grabbing moves the view; two fingers, a right drag or a drag in a
+  // file's own graph turns it.
+  if (codeGraph || gesture.turn || pointers.size > 1 || event.shiftKey) {
+    orbit(dx * 0.55, dy * 0.38);
+  } else {
     camera.panX += dx;
     camera.panY += dy;
-  } else {
-    orbit(dx * 0.55, dy * 0.38);
   }
   if (previous.distance > 5 && frame.distance > 5) zoomBy(frame.distance / previous.distance);
   gesture.previous = frame;
@@ -2705,7 +2788,7 @@ function finishPointer(event: PointerEvent, selectPoint: boolean) {
     gesture.previous = pointerFrame();
     return;
   }
-  if (gesture && !gesture.moved && !gesture.pan && selectPoint) {
+  if (gesture && !gesture.moved && !gesture.turn && selectPoint) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;

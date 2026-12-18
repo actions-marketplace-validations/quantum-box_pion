@@ -187,6 +187,7 @@
     visible("#insights form button").click();
     require(!document.querySelector("#insights[open]"), "Failed to close");
     // Exercise both local graph modes and the path back to the workspace.
+    visible("#source-tools summary").click();
     visible("#source-file-dependencies").click();
     visible("#graph-source").click();
     require(visible("#source-file", HTMLSelectElement).value === "src/token.rs", "Wrong graph source");
