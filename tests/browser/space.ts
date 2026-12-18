@@ -17,6 +17,16 @@
     return el;
   }
   try {
+    // The quality view opens first; the map is one click away.
+    const file = visible("#wb-tree .wb-file");
+    file.click();
+    require(visible("#wb-tab").textContent === file.dataset.path, "Wrong file in the editor");
+    require(visible("#wb-summary").innerText.includes("分岐の合計"), "Missing file figures");
+    require(visible("#wb-code").innerText.includes("分岐 "), "Missing function figures");
+    require(document.querySelector("#wb-code .wb-kw"), "Missing syntax highlighting");
+    require(visible("#wb-status").innerText.includes("ファイルを判定"), "Missing thresholds");
+    visible("#activity [data-mode=structure]").click();
+    require(document.querySelector("#workbench[hidden]"), "Quality view still covers the map");
     visible("#browse-insights").click();
     const modal = visible("#insights[open]").getBoundingClientRect();
     require(modal.width > 0 &&
@@ -177,6 +187,7 @@
     visible("#insights form button").click();
     require(!document.querySelector("#insights[open]"), "Failed to close");
     // Exercise both local graph modes and the path back to the workspace.
+    visible("#source-tools summary").click();
     visible("#source-file-dependencies").click();
     visible("#graph-source").click();
     require(visible("#source-file", HTMLSelectElement).value === "src/token.rs", "Wrong graph source");
@@ -186,7 +197,11 @@
     const structure = visible("#structure-view", HTMLSelectElement);
     structure.value = "changes";
     structure.dispatchEvent(new Event("change", { bubbles: true }));
+    require(!document.querySelector<HTMLDetailsElement>("#scene-notes")?.open, "Notes should start closed");
+    visible("#scene-notes summary").click();
     require(visible("#change-summary").innerText.includes("変更"), "Missing change summary");
+    require(!visible("#structure-view").closest(".reviewing")?.querySelector(".general:not([hidden])")?.checkVisibility(),
+      "Review shows unrelated filters");
     require(visible("#change-file", HTMLSelectElement).options.length > 1, "Missing changed file");
     const canvas = visible("canvas", HTMLCanvasElement);
     const drawing = canvas.getContext("2d");

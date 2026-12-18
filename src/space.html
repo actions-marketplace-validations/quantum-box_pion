@@ -110,10 +110,18 @@ canvas:active { cursor: grabbing; }
 #scene-controls #browse-insights { color: #cde5ff; border-color: #80b9ee80; background: #294c71a6; }
 #scene-controls #browse-insights:hover { background: #38618b; }
 #scene .filters { margin: 0; pointer-events: auto; }
+/* A change review only needs the view and the change pickers. */
+#crate-filters.reviewing .general { display: none; }
+#crate-filters.reviewing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #change-file-label { grid-column: span 2; }
-#change-file-label:has(+ [hidden]) { grid-column: 1 / -1; }
+#change-crate-label[hidden] + #change-file-label { grid-column: 1 / -1; }
 #scene #scene-toolbar { padding: 0; }
 #scene .scene-actions { padding: 4px; gap: 4px; pointer-events: auto; }
+#scene .scene-footer summary { cursor: pointer; pointer-events: auto; color: var(--muted); font-size: .86rem; }
+#scene .scene-footer:not([open]) { padding: 4px 10px; }
+#scene .scene-footer[open] summary { margin-bottom: 4px; }
+#crate-filters.collapsed { display: none; }
+.panel-close { position: sticky; top: 0; float: right; margin: -4px -4px 0 8px; padding: 0 8px; line-height: 1.6; }
 #scene .scene-footer {
   position: absolute;
   inset: auto auto 12px 12px;
@@ -193,23 +201,142 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filters label:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
 }
+
+/* Quality view: an editor layout over the map. */
+#activity { position: fixed; z-index: 30; inset: 0 auto 0 0; width: 48px; display: flex; flex-direction: column; gap: 6px; padding: 10px 5px; background: #0a0f18; border-right: 1px solid var(--border); }
+#activity button { padding: 8px 0; font-size: .72rem; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+#activity button[aria-pressed=true] { color: #edf3fc; background: var(--surface); border-color: var(--border); }
+#scene { left: 48px; }
+/* Details open in a right-hand pane, as in an editor, and the map makes room. */
+#scene { --pane: min(620px, 48%); }
+#side-pane {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 4;
+  width: var(--pane);
+  display: flex;
+  flex-direction: column;
+  background: #0d1626;
+  border-left: 1px solid var(--border);
+}
+#side-pane[hidden] { display: none; }
+#scene.pane-open #graph-viewport { right: var(--pane); }
+#scene.pane-open #scene-controls { right: calc(var(--pane) + 12px); width: min(540px, calc(100% - var(--pane) - 24px)); }
+.pane-tabs { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); background: #0a111e; }
+.pane-tabs button { border: 0; border-radius: 0; border-right: 1px solid var(--border); background: none; padding: 8px 14px; color: var(--muted); }
+.pane-tabs button[aria-selected="true"] { color: var(--text, #edf3fc); background: #0d1626; box-shadow: inset 0 2px 0 var(--accent); }
+.pane-tabs #pane-close { margin-left: auto; border-right: 0; }
+#pane-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#scene #side-pane .map-panel {
+  flex: 1;
+  width: 100%;
+  max-height: none;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#side-pane .panel-close { display: none; }
+/* In the pane the source is the point: the tab names the panel, and the rest
+   of the tools fold away. */
+#side-pane #source-title, #side-pane #source-status, #side-pane #source-review-hint { display: none; }
+#side-pane #source-path { display: none; }
+#side-pane #source-panel { padding: 0; }
+#side-pane #source-tools { padding: 0 12px; }
+#side-pane #source-lines { margin: 0; border: 0; border-radius: 0; background: #0d1626; }
+.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 10px; font-size: .82rem; color: var(--muted); border-bottom: 1px solid var(--border); }
+.crumbs[hidden] { display: none; }
+.crumbs > span { flex: none; padding: 0 2px; }
+.crumbs select { min-width: 0; max-width: 60%; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; field-sizing: content; }
+.crumbs select:hover { color: var(--text, #edf3fc); background: #1b2a40; }
+#source-tools { margin-block: 4px; color: var(--muted); }
+#source-tools[open] { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+/* A change review needs only the way back, the review and the source. */
+#crate-filters.reviewing ~ #scene-toolbar :is(#toggle-filters, #browse-details, #file-dependencies) { display: none; }
+#side-pane #source-panel:not([hidden]) { display: flex; flex-direction: column; }
+#side-pane #source-lines { max-height: none; flex: 1; min-height: 12em; }
+#workbench { position: fixed; z-index: 20; inset: 0 0 0 48px; display: grid; grid-template: "tree editor" minmax(0, 1fr) "problems problems" minmax(140px, 32%) "status status" auto / minmax(220px, 300px) minmax(0, 1fr); background: #0c111b; }
+#workbench h2 { font-size: .72rem; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+.wb-explorer { grid-area: tree; overflow: auto; padding: 10px 6px; background: #0e1520; border-right: 1px solid var(--border); }
+.wb-explorer h2 { padding: 0 6px 6px; }
+:is(.wb-crate, .wb-file, .wb-problem, .wb-chip) { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+.wb-crate, .wb-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border-radius: 4px; }
+.wb-file { padding-left: 22px; font-size: .82rem; }
+:is(.wb-crate, .wb-file, .wb-problem):hover { background: #172235; }
+:is(.wb-file, .wb-problem)[aria-current=true] { background: #1d2d45; }
+.wb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-chevron { width: 10px; color: var(--muted); }
+.wb-bar { height: 4px; border-radius: 2px; background: #e0a85a; flex: none; }
+.wb-more { display: block; padding: 2px 22px 6px; }
+.wb-badge { flex: none; padding: 0 6px; border-radius: 8px; font-size: .7rem; line-height: 1.6; }
+.wb-danger { color: #ffb4b4; background: #4a1f25; }
+.wb-warning { color: #ffd59a; background: #46351a; }
+.wb-advice, .wb-count { color: #c5d3e6; background: #24324a; }
+.wb-edited { color: #a9d2ff; background: #1b3350; }
+.wb-editor { grid-area: editor; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#wb-tab { padding: 7px 14px; font: .8rem var(--mono); color: var(--muted); border-bottom: 1px solid var(--border); background: #0e1520; }
+#wb-summary { padding: 10px 14px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.wb-verdict { display: grid; gap: 2px; justify-items: start; }
+.wb-next, .wb-facts { color: var(--muted); font-size: .82rem; }
+#wb-code { flex: 1; overflow: auto; padding: 6px 0 24px; font: .8rem/1.55 var(--mono); }
+.wb-line { display: flex; white-space: pre; }
+.wb-kw { color: #c586c0; }
+.wb-fn { color: #dcdcaa; }
+.wb-type { color: #4ec9b0; }
+.wb-str { color: #ce9178; }
+.wb-comment { color: #6a9955; }
+.wb-macro { color: #4fc1ff; }
+.wb-const { color: #b5cea8; }
+.wb-attr { color: #9cdcfe; }
+.wb-label { color: #d7ba7d; }
+.wb-no { width: 52px; flex: none; padding-right: 12px; text-align: right; color: #5d6f88; user-select: none; }
+.wb-lens { padding: 4px 0 0 64px; font: .72rem system-ui, sans-serif; color: var(--muted); }
+.wb-lens.wb-untested { color: #ffd59a; }
+.wb-problems { grid-area: problems; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); }
+.wb-problems-head { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+#wb-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-chip { padding: 1px 10px; font-size: .75rem; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); }
+.wb-chip[aria-pressed=true] { color: #edf3fc; background: var(--surface); }
+#wb-problems { overflow: auto; }
+.wb-problem { display: grid; grid-template-columns: 10px 190px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; padding: 4px 12px; font-size: .82rem; }
+.wb-dot { width: 8px; height: 8px; border-radius: 50%; }
+.wb-dot.wb-danger { background: #ff8a8a; }
+.wb-dot.wb-warning { background: #f1b45f; }
+.wb-dot.wb-advice { background: #8ea4c2; }
+.wb-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.wb-detail code { color: #edf3fc; }
+#wb-status { grid-area: status; padding: 4px 12px; font-size: .74rem; color: var(--muted); background: #0e1520; border-top: 1px solid var(--border); }
+@media (max-width: 700px) { #workbench { grid-template: "editor" minmax(0, 1fr) "problems" 35% "status" auto / 1fr; } .wb-explorer { display: none; } }
 </style>
 </head>
 <body>
+<nav id="activity" aria-label="表示"><button type="button" data-mode="quality" aria-pressed="false">品質</button><button type="button" data-mode="structure" aria-pressed="false">構造</button></nav>
+<div id="workbench" hidden>
+<aside class="wb-explorer" aria-labelledby="wb-tree-title"><h2 id="wb-tree-title">クレート（バーは複雑さの合計）</h2><div id="wb-tree"></div></aside>
+<section class="wb-editor" aria-label="選んだファイル"><div id="wb-tab"></div><div id="wb-summary"></div><div id="wb-code"></div></section>
+<section class="wb-problems" aria-labelledby="wb-problems-title"><div class="wb-problems-head"><h2 id="wb-problems-title">問題</h2><div id="wb-filters"></div></div><div id="wb-problems"></div></section>
+<footer id="wb-status"></footer>
+</div>
 <main id="scene" aria-label="3D依存グラフ">
 <div id="scene-controls">
 <div class="controls filters" id="crate-filters">
-<label>領域<select id="group"><option value="">すべて</option></select></label>
-<label>クレートを検索<input id="search" type="search" placeholder="名前またはパス"></label>
-<label>クレート<select id="crate"></select></label>
-<label>分析<select id="mode"><option value="direct">直接依存</option><option value="impact">変更の波及範囲</option><option value="upstream">間接依存先</option></select></label>
+<label class="general">領域<select id="group"><option value="">すべて</option></select></label>
+<label class="general">クレートを検索<input id="search" type="search" placeholder="名前またはパス"></label>
+<label class="general">クレート<select id="crate"></select></label>
+<label class="general">分析<select id="mode"><option value="direct">直接依存</option><option value="impact">変更の波及範囲</option><option value="upstream">間接依存先</option></select></label>
 <label>構造の表示<select id="structure-view"><option value="all">構造と参照</option><option value="tree">ディレクトリ構造</option><option value="review">レイヤーの逆向き参照</option><option value="changes">差分レビュー</option></select></label>
+<label id="change-crate-label" hidden>変更クレート<select id="change-crate"><option value="">まとめて表示</option></select></label>
 <label id="change-file-label" hidden>変更ファイル<select id="change-file"><option value="">変更全体</option></select></label>
 <label id="change-edge-label" hidden>表示する参照<select id="change-edge"><option value="all">周辺の依存を含む</option><option value="delta">増減した依存のみ</option></select></label>
-<label><span>依存種別</span><select id="kind"><option value="normal">通常依存</option><option value="all">通常・開発・ビルド</option></select></label>
+<label class="general"><span>依存種別</span><select id="kind"><option value="normal">通常依存</option><option value="all">通常・開発・ビルド</option></select></label>
 </div>
 <div id="scene-toolbar">
 <div class="scene-actions">
+<button id="change-back" type="button" hidden>← 全体に戻る</button>
+<button id="toggle-filters" type="button" aria-controls="crate-filters" aria-expanded="true">設定を畳む</button>
 <button id="browse-insights" type="button" aria-haspopup="dialog" aria-controls="insights">設計レビュー</button>
 <button id="browse-test-plan" type="button" aria-controls="test-plan-panel" aria-expanded="false" hidden>テスト計画</button>
 <button id="browse-details" type="button" aria-controls="details-panel" aria-expanded="false">クレート詳細</button>
@@ -220,6 +347,7 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 </div>
 </div>
 <aside id="test-plan-panel" class="map-panel" aria-labelledby="test-plan-title" hidden>
+  <button class="panel-close" type="button" aria-label="閉じる">×</button>
   <h2 id="test-plan-title" tabindex="-1">テスト計画</h2>
   <p id="test-plan-totals"></p>
   <label id="test-plan-crate-label">選定したクレート<select id="test-plan-crate"></select></label>
@@ -241,15 +369,19 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
     <ul id="test-plan-uncovered-list"></ul>
   </details>
 </aside>
-<aside id="details-panel" class="map-panel" hidden><label id="route-label" hidden>経路の終点<select id="route"></select></label><div id="details"><h2>クレート詳細</h2><p>クレートを選ぶと、依存関係と定義ファイルを表示します。</p></div></aside>
+<aside id="details-panel" class="map-panel" hidden><button class="panel-close" type="button" aria-label="閉じる">×</button><label id="route-label" hidden>経路の終点<select id="route"></select></label><div id="details"><h2>クレート詳細</h2><p>クレートを選ぶと、依存関係と定義ファイルを表示します。</p></div></aside>
 <section id="source-panel" class="map-panel" hidden>
+  <button class="panel-close" type="button" aria-label="閉じる">×</button>
   <button id="back-to-insights" type="button" hidden>← 設計レビューに戻る</button>
   <h2 id="source-title" tabindex="-1">ソースコード</h2>
   <p id="source-status" role="status"></p>
-  <div class="controls" id="source-controls" hidden>
+  <nav class="crumbs" id="source-controls" aria-label="現在の場所" hidden>
+    <span id="crumb-crate"></span><span aria-hidden="true">›</span><select id="source-file" aria-label="Rustファイル"></select><span aria-hidden="true">›</span><select id="source-symbol" aria-label="宣言へ移動"></select>
+  </nav>
+  <details id="source-tools">
+  <summary>ツール</summary>
+  <div class="controls">
     <label>ファイルを絞り込む<input id="file-query" type="search" placeholder="src/lib.rs"></label>
-    <label>Rustファイル<select id="source-file"></select></label>
-    <label>宣言へ移動<select id="source-symbol"></select></label>
   </div>
   <details id="code-relations">
     <summary>宣言と参照箇所</summary>
@@ -260,20 +392,32 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
     <div id="symbol-links" aria-live="polite"></div>
   </details>
   <p><button id="open-code-graph" type="button" disabled>選択したファイルを3Dで見る</button> <button id="source-file-dependencies" type="button" hidden>このファイルの依存を3Dで見る</button></p>
+  </details>
   <div id="source-path"></div>
-  <p id="source-review-hint" hidden>下線付きの行番号を選ぶと、関数の影響範囲を調べられます。</p>
+  <p id="source-review-hint" hidden>下線付きの行番号で関数の影響範囲を調べられます。</p>
   <pre id="source-lines" aria-label="行番号付きRustソース" tabindex="0" hidden></pre>
 </section>
 </div>
+<aside id="side-pane" aria-label="詳細ペイン" hidden>
+<div class="pane-tabs" role="tablist">
+<button type="button" role="tab" data-panel="details">クレート詳細</button>
+<button type="button" role="tab" data-panel="source">ソースコード</button>
+<button type="button" role="tab" data-panel="plan" hidden>テスト計画</button>
+<button id="pane-close" type="button" aria-label="ペインを閉じる">×</button>
+</div>
+<div id="pane-body"></div>
+</aside>
 <div id="graph-viewport">
-<canvas aria-label="Rustクレートの3D依存グラフ。ドラッグで回転、ピンチで拡大縮小できます。"></canvas>
+<canvas aria-label="Rustクレートの3D依存グラフ。ドラッグで移動、二本指で回転、ピンチで拡大縮小できます。"></canvas>
 <div id="graph-tooltip" role="tooltip" hidden></div>
 </div>
-<div class="scene-footer">
+<details class="scene-footer" id="scene-notes">
+<summary>説明と凡例</summary>
 <div class="legend" id="legend"></div>
-<small id="map-help">ドラッグで回転、ピンチで拡大縮小、Shift＋ドラッグで移動。色の輪郭はクレートの範囲、四角はディレクトリ、小さな点はRustファイル。橙の線は内側のレイヤーから外側への参照候補。</small>
+<small id="view-help" hidden>ドラッグで移動、二本指スワイプまたは右ドラッグで回転、ピンチまたは Ctrl＋スクロールで拡大縮小、ダブルクリックで中心に戻す。</small>
+<small id="map-help">ドラッグで移動、二本指スワイプまたは右ドラッグで回転、ピンチまたは Ctrl＋スクロールで拡大縮小、ダブルクリックで中心に戻す。色の輪郭はクレートの範囲、四角はディレクトリ、小さな点はRustファイル。橙の線は内側のレイヤーから外側への参照候補。</small>
 <small id="change-summary" hidden></small>
-</div>
+</details>
 </main>
 <script id="workspace" type="application/json">__PION_WORKSPACE__</script>
 <script id="source-snapshot" type="application/json">__PION_SOURCE_SNAPSHOT__</script>

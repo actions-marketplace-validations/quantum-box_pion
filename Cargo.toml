@@ -37,3 +37,6 @@ syn = { version = "2", features = ["full", "visit"] }
 quote = "1"
 # Content identities shared by design snapshots and opt-in verification reuse.
 sha2 = "0.10"
+# Syntax highlighting for the source shown in Pion Space.
+tree-sitter-highlight = "0.25"
+tree-sitter-rust = "0.24"

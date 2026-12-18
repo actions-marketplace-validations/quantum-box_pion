@@ -3,6 +3,8 @@
 interface SpacePayloads {
   workspace: WorkspaceData;
   "source-snapshot": SourceSnapshot;
+  /** Highlighted runs per file, as `<letter><gap>,<length>` in base 36 UTF-16 units. */
+  "source-highlights": SourceSnapshot;
   "pion-references": ReferenceData;
   "pion-test-plan": PlanReview | null;
 }
@@ -213,6 +215,16 @@ interface Quality {
   checks: CheckJob[];
   trace: TraceReport | null;
   timeline: Period[];
+  /** Absent in reports written before the quality view. */
+  findings?: Findings;
+}
+type FindingKind = "changed_and_complex" | "unguarded" | "cascading" | "scattered";
+interface Findings {
+  files: number;
+  tests: number;
+  history: boolean;
+  thresholds: { complexity: number; changes: number; impact: number; incoming: number };
+  items: { kind: FindingKind; path: string; score: number }[];
 }
 
 interface DesignModule {
@@ -229,6 +241,7 @@ interface DesignModule {
   truncated: boolean;
   exposed: number;
   foreign_fields: number;
+  complexity: number;
   untested: number;
 }
 interface ResourceAccess {

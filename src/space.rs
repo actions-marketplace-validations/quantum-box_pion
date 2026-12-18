@@ -155,7 +155,7 @@ pub fn write(args: &Args, plan: Option<&TestPlan>) -> Result<(), Failure> {
     output.write_all(header.as_bytes())?;
     write_json(&mut output, &workspace)?;
     output.write_all(between.as_bytes())?;
-    write_json(&mut output, &sources)?;
+    write_sources(&mut output, &sources)?;
     output.write_all(before_references.as_bytes())?;
     write_json(&mut output, &references)?;
     output.write_all(before_plan.as_bytes())?;
@@ -168,15 +168,42 @@ pub fn write(args: &Args, plan: Option<&TestPlan>) -> Result<(), Failure> {
 }
 
 fn write_review(output: &mut impl Write) -> std::io::Result<()> {
+    const SCRIPTS: [&[u8]; 6] = [
+        include_bytes!(concat!(env!("OUT_DIR"), "/map.js")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/similarity.js")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/design.js")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/quality.js")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/insights.js")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/workbench.js")),
+    ];
     output.write_all(include_bytes!("space/insights.html"))?;
     output.write_all(b"<script>\n")?;
-    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/map.js")))?;
-    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/similarity.js")))?;
-    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/design.js")))?;
-    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/quality.js")))?;
-    output.write_all(include_bytes!(concat!(env!("OUT_DIR"), "/insights.js")))?;
-    output.write_all(b"\n</script>\n")?;
-    Ok(())
+    for script in SCRIPTS {
+        output.write_all(script)?;
+    }
+    output.write_all(b"\n</script>\n")
+}
+
+/// Writes the source snapshot, then closes its script element and writes the
+/// syntax highlighting of every file in one of its own, keyed the same way.
+fn write_sources(output: &mut impl Write, sources: &Sources) -> Result<(), Failure> {
+    write_json(output, sources)?;
+    let mut highlighter = crate::highlight::RustHighlighter::new();
+    let highlights: Sources = sources
+        .iter()
+        .map(|(&package, files)| {
+            let files = files
+                .iter()
+                .map(|(path, text)| (path.clone(), highlighter.encode(text)))
+                .collect();
+            (package, files)
+        })
+        .collect();
+    output.write_all(
+        br#"</script>
+<script id="source-highlights" type="application/json">"#,
+    )?;
+    write_json(output, &highlights)
 }
 
 fn write_json(output: &mut impl Write, value: &impl Serialize) -> Result<(), Failure> {
