@@ -75,6 +75,23 @@ function pionWorkbench() {
     return node;
   }
   const number = (value: number) => value.toLocaleString("ja-JP");
+  // Line icons drawn on a 16px grid, in the style of the editor's own.
+  const icons = {
+    chevron: "M6 3.5 10.5 8 6 12.5",
+    close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
+    rust: "M8 2.5v1.6M8 11.9v1.6M2.5 8h1.6M11.9 8h1.6M4.1 4.1l1.1 1.1M10.8 10.8l1.1 1.1M4.1 11.9l1.1-1.1M10.8 5.2l1.1-1.1M8 4.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zM6.9 9.9V6.3h1.6a1 1 0 0 1 0 2H6.9M8.4 8.3l1.2 1.6",
+    warning: "M8 2.5 14 13H2zM8 6.5v3M8 11.2v.3",
+  };
+  function icon(name: keyof typeof icons, className: string) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "icon " + className);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", icons[name]);
+    svg.append(path);
+    return svg;
+  }
   const functionsOf = (m: DesignModule) => m.components.flat();
   const complexities = modules.map((m) => m.complexity).sort((a, b) => b - a);
   const rank = (m: DesignModule) => Math.max(1, Math.ceil((100 * (complexities.indexOf(m.complexity) + 1)) / modules.length));
@@ -164,14 +181,14 @@ function pionWorkbench() {
     visit(folderOf(m.package, crates.get(m.package) ?? []));
     return result;
   }
-  const indent = (row: HTMLElement, depth: number) => (row.style.paddingLeft = 6 + depth * 12 + "px");
+  const indent = (row: HTMLElement, depth: number) => row.style.setProperty("--depth", String(depth));
   function fileRow(m: DesignModule, depth: number) {
     const row = element("button", undefined, "wb-file");
     row.type = "button";
     row.dataset.path = m.path;
     row.setAttribute("aria-current", String(m.path === current));
     indent(row, depth);
-    row.append(element("span", "RS", "tab-icon"), element("span", m.path.split("/").pop(), "wb-name"));
+    row.append(icon("rust", "file-icon"), element("span", m.path.split("/").pop(), "wb-name"));
     row.title = m.path;
     if (edited.has(m.path)) row.append(badge("変更", "edited"));
     const found = byPath.get(m.path);
@@ -200,7 +217,7 @@ function pionWorkbench() {
       row.type = "button";
       row.setAttribute("aria-expanded", String(open.has(key)));
       indent(row, depth);
-      row.append(element("span", open.has(key) ? "▾" : "▸", "wb-chevron"), element("span", label, "wb-name"));
+      row.append(icon("chevron", "wb-chevron"), element("span", label, "wb-name"));
       if (child.found) row.append(badge(child.found, "count"));
       row.onclick = () => toggle(key);
       tree.append(row);
@@ -219,7 +236,7 @@ function pionWorkbench() {
       const bar = element("span", undefined, "wb-bar");
       bar.style.width = Math.max(2, (56 * total(files)) / largest) + "px";
       bar.title = "複雑さの合計 " + number(total(files)) + "（全体の " + Math.round((100 * total(files)) / all) + "%）";
-      head.append(element("span", open.has(name) ? "▾" : "▸", "wb-chevron"), element("span", name, "wb-name"), bar);
+      head.append(icon("chevron", "wb-chevron"), element("span", name, "wb-name"), bar);
       if (root.found) head.append(badge(root.found, "count"));
       head.onclick = () => toggle(name);
       tree.append(head);
@@ -254,14 +271,15 @@ function pionWorkbench() {
       opened.setAttribute("role", "tab");
       opened.dataset.mode = "file";
       opened.dataset.path = opened.title = path;
-      const close = element("span", "×", "tab-close");
+      const close = element("span", undefined, "tab-close");
+      close.append(icon("close", "tab-close-icon"));
       close.setAttribute("role", "button");
       close.setAttribute("aria-label", "閉じる");
       close.onclick = (event) => {
         event.stopPropagation();
         closeTab(opened);
       };
-      opened.append(element("span", "RS", "tab-icon"), element("span", path.split("/").pop(), "tab-name"), close);
+      opened.append(icon("rust", "file-icon"), element("span", path.split("/").pop(), "tab-name"), close);
       opened.onclick = () => show(path);
       opened.ondblclick = () => opened.classList.remove("tab-preview");
       opened.onauxclick = (event) => {
@@ -310,9 +328,11 @@ function pionWorkbench() {
     for (const row of problems.querySelectorAll<HTMLElement>("[data-path]"))
       row.setAttribute("aria-current", String(row.dataset.path === path));
     crumbs.replaceChildren();
-    for (const [index, part] of path.split("/").entries()) {
-      if (index) crumbs.append(element("span", "›", "wb-crumb-sep"));
-      crumbs.append(element("span", part));
+    const parts = path.split("/");
+    for (const [index, part] of parts.entries()) {
+      if (index) crumbs.append(icon("chevron", "wb-crumb-sep"));
+      if (index === parts.length - 1) crumbs.append(icon("rust", "file-icon"));
+      crumbs.append(element("span", part, "wb-crumb"));
     }
     crumbs.dataset.path = path;
     summary.replaceChildren();
@@ -410,9 +430,15 @@ function pionWorkbench() {
   }
 
   const t = findings.thresholds;
+  const warnings = element("span", number(findings.items.length), "wb-status-count");
+  warnings.prepend(icon("warning", "wb-status-icon"));
+  warnings.title = "品質の指摘";
+  const count = element("span", findings.items.length > 99 ? "99+" : findings.items.length, "act-badge");
+  count.setAttribute("aria-hidden", "true");
+  byId("toggle-problems", "button").append(count);
   status.replaceChildren(
+    warnings,
     ...[
-      "⚠ " + number(findings.items.length),
       number(findings.files) + " ファイルを判定（テスト " + number(findings.tests) + " ファイルを除く）",
       findings.history ? span + "の変更回数を使用" : "変更回数は未計測（--history で指定）",
       "基準：上位5% · 分岐 " + t.complexity + " 以上 · 変更 " + t.changes + " 回以上 · 影響 " + t.impact + " ファイル以上 · 依存元 " + t.incoming + " 以上",
