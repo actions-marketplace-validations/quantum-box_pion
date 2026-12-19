@@ -85,6 +85,12 @@ To install the version on the public default branch, run
 cargo install --locked --git https://github.com/quantum-box/pion cargo-pion
 ```
 
+Later, `cargo pion self-update` runs that same build and puts the new
+binary in the `bin` directory of the running one. `--tag v0.2.0` installs
+a release instead of the latest commit, and `--force` rebuilds a build
+that is already installed. It builds from source, so it needs the same
+toolchain as above.
+
 Building an index with `cargo pion index` needs `rust-analyzer` on the `PATH`
 (`rustup component add rust-analyzer`), and `cargo pion run` needs
 [cargo-nextest](https://nexte.st).
@@ -406,8 +412,10 @@ double click keeps it. Ctrl+B hides the explorer and Ctrl+J the panel.
 
 Some viewers refuse to open a large page from disk. Add `--serve` to
 serve the page at `http://127.0.0.1:8765` after writing it, or give
-another local address, such as `--serve 127.0.0.1:9000`. Stop it with
-Ctrl-C. Only the page itself is served.
+another local address, such as `--serve 127.0.0.1:9000`. When the port
+is taken, the next free one among the 20 above it is used, and the
+address it prints is the one to open. Stop it with Ctrl-C. Only the page
+itself is served.
 
 Pass a saved plan from the same workspace to open the test plan panel:
 
