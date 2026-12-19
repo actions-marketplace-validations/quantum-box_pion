@@ -5,10 +5,28 @@
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::thread;
 
 use camino::Utf8Path;
+
+/// How many ports above the asked one to try when it is taken.
+const PORT_ATTEMPTS: u16 = 20;
+
+/// Binds `address`, or the next free port above it when it is taken, so a
+/// second page can be served while the first is still open.
+pub(super) fn bind(address: SocketAddr) -> io::Result<TcpListener> {
+    let mut candidate = address;
+    for _ in 0..PORT_ATTEMPTS {
+        match TcpListener::bind(candidate) {
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse && candidate.port() != 0 => {
+                candidate.set_port(candidate.port().checked_add(1).ok_or(error)?);
+            }
+            bound => return bound,
+        }
+    }
+    TcpListener::bind(candidate)
+}
 
 /// Answers requests for `page` until the process is stopped.
 pub(super) fn serve(listener: &TcpListener, page: &Utf8Path) -> io::Result<()> {
@@ -139,5 +157,14 @@ mod tests {
         let post = get(address, "POST / HTTP/1.1\r\n\r\n");
         assert!(post.starts_with("HTTP/1.1 405"), "{post}");
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn moves_past_a_taken_port() {
+        let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = taken.local_addr().unwrap();
+        let next = bind(address).unwrap().local_addr().unwrap();
+        assert_ne!(next.port(), address.port());
+        assert!(next.port() > address.port() && next.port() <= address.port() + PORT_ATTEMPTS);
     }
 }
