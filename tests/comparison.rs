@@ -1,7 +1,7 @@
 //! A baseline must be read from Git even if the user already edited the code.
 mod support;
 use serde_json::Value;
-use std::fs;
+use std::{fs, path::PathBuf};
 use support::Fixture;
 
 #[test]
@@ -10,6 +10,21 @@ fn git_review_reconstructs_the_old_tree_and_retains_reports_on_a_regression() {
     repo.write(
         "src/lib.rs",
         "pub fn value()->u32{1}\n#[test]\nfn evidence(){assert_eq!(value(),1);}\n",
+    );
+    // Both revisions have the same Cargo package identity. A build script
+    // shows which output directory rust-analyzer actually uses for each.
+    repo.write(
+        "build.rs",
+        r#"fn main() {
+    println!("cargo::rerun-if-changed=src/lib.rs");
+    if let Some(dir) = std::env::var_os("PION_TEST_OUTPUTS") {
+        let text = std::fs::read_to_string("src/lib.rs").unwrap();
+        let name = if text.contains("fn evidence(") { "base" } else { "current" };
+        let record = std::path::PathBuf::from(dir).join(name);
+        std::fs::write(record, std::env::var("OUT_DIR").unwrap()).unwrap();
+    }
+}
+"#,
     );
     repo.commit();
     let head = repo
@@ -20,7 +35,26 @@ fn git_review_reconstructs_the_old_tree_and_retains_reports_on_a_regression() {
         .stdout;
     let new = "pub fn value()->u32{2}\nstruct S { number:u32 }\nfn read(s:S)->u32 { let _ = \"品番\"; s.number }\n";
     repo.write("src/lib.rs", new);
-    let output = repo.pion(&["review", "--base", "HEAD", "--deny-regressions"], 2);
+    let records = repo.0.join("target/observed");
+    fs::create_dir_all(&records).unwrap();
+    let shared = repo.0.join("target/shared");
+    let output = repo
+        .cmd(env!("CARGO_BIN_EXE_cargo-pion"))
+        .args(["pion", "review", "--base", "HEAD", "--deny-regressions"])
+        .env("CARGO_TARGET_DIR", &shared)
+        .env("CARGO_BUILD_BUILD_DIR", &shared)
+        .env("PION_TEST_OUTPUTS", &records)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let artifacts = |name: &str| PathBuf::from(fs::read_to_string(records.join(name)).unwrap());
+    assert!(!artifacts("base").starts_with(&shared));
+    assert!(artifacts("current").starts_with(&shared));
     assert!(String::from_utf8_lossy(&output.stdout).contains("1 lost test paths"));
     let dir = repo.0.join("target/pion/review");
     let read = |name: &str| -> Value {

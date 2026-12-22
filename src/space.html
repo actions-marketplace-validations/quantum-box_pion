@@ -3,134 +3,199 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pion · Rust ワークスペース</title>
+<title>Pion Space · Rust ワークスペース</title>
 <style>
 :root {
   color-scheme: dark;
-  font: 14px/1.55 system-ui, sans-serif;
-  color: #edf3fc;
-  background: #0c111b;
-  --surface: #121b2a;
-  --field: #0e1623;
-  --border: #2c3b51;
-  --muted: #a9b8ce;
-  --accent: #a9d2ff;
-  --mono: ui-monospace, monospace;
+  font: 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color: #d7dde5;
+  --editor: #191d23;
+  --surface: #15181d;
+  --field: #252a31;
+  --border: #30353d;
+  --muted: #a3adbc;
+  --accent: #80caff;
+  --blue: #369df6;
+  --selection: #203c56;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  background: var(--editor);
+  scrollbar-color: #454b55 transparent;
+  scrollbar-width: thin;
 }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
 h1, h2, h3, p { margin: 0; }
-h2 { font-size: 1.2rem; line-height: 1.35; }
+h2 { font-size: 1.18rem; line-height: 1.4; }
 h3 { font-size: 1rem; }
 small, label, #source-status { color: var(--muted); }
 a { color: var(--accent); text-underline-offset: .22em; }
 [hidden] { display: none !important; }
-
-.controls { display: flex; flex-wrap: wrap; gap: 12px; }
-.filters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 8px;
-  gap: 6px 8px;
-}
-label { display: grid; gap: 5px; min-width: 0; font-size: .86rem; }
-input, select, button { font: inherit; color: #edf3fc; }
-select, input[type=search], button {
+label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+input, select, button {
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border: 1px solid #3a4049;
+  border-radius: 3px;
   background: var(--field);
-  padding: 8px 10px;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
 }
-label select, label input { width: 100%; font-size: 1rem; }
-input[type=search]::placeholder { color: var(--muted); }
+label select, label input { width: 100%; color: #e0e5ee; font-size: 13px; }
+input::placeholder { color: var(--muted); }
 button, select, summary { cursor: pointer; }
-button:hover:not(:disabled), select:hover { border-color: #7188a7; }
-button:disabled { opacity: .6; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-
-#scene { overflow: hidden; min-width: 0; }
-#graph-viewport { position: relative; display: flex; flex-direction: column; min-height: 0; }
-#scene-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 14px;
+button:hover:not(:disabled), select:hover { background-color: #323942; }
+button:active:not(:disabled) { background-color: #294866; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 1px solid var(--blue); outline-offset: -1px; }
+.icon {
+  width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
+  stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65;
 }
-.scene-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#scene {
+  display: grid;
+  height: 100dvh;
+  grid-template: "title title title title" 42px "rail side editor panel" minmax(0, 1fr)
+    "status status status status" 24px / 46px auto minmax(0, 1fr) auto;
+}
+.titlebar, .activity, #explorer-panel, .tabs, #inspector { background: var(--surface); }
+.titlebar {
+  grid-area: title; display: grid; grid-template-columns: 1fr minmax(200px, 40%) 1fr;
+  align-items: center; padding-inline: 12px; border-bottom: 1px solid var(--border);
+}
+h1 { display: flex; align-items: center; font-size: 15px; letter-spacing: -.3px; color: white; }
+h1 svg { width: 21px; margin-right: 10px; }
+h1 span { font-weight: 400; margin-left: 4px; color: #b5c1d2; }
+#quick-search { position: relative; align-items: center; }
+#quick-search input { padding: 3px 30px; border-radius: 5px; background: #20242b; font-size: 12px; }
+#quick-search .icon, #quick-search kbd { position: absolute; left: 9px; pointer-events: none; }
+kbd { font: 11px/16px var(--mono); padding-inline: 5px; border: 1px solid #49505a; border-radius: 3px; }
+#quick-search kbd { left: auto; right: 6px; }
+#browse-insights {
+  display: flex; align-items: center; gap: 6px; justify-self: end; padding: 3px 10px;
+  color: white; font-size: 12px; background: #116bad; border-color: #237fc1;
+}
+#browse-insights:hover { background: #197bc4; }
+.activity { grid-area: rail; display: flex; flex-direction: column; overflow: auto; border-right: 1px solid var(--border); }
+:where(.activity, .side-heading, .tabs, .zoom, #explorer) button {
+  display: flex; justify-content: center; align-items: center; gap: 7px;
+  border: none; border-radius: 0; background: transparent; color: var(--muted);
+}
+.activity button { flex: none; height: 48px; width: 100%; }
+.activity .icon { width: 23px; height: 23px; }
+.activity button[aria-expanded=true] { color: white; box-shadow: inset 2px 0 var(--blue); background: #212730; }
+.activity button:hover:not(:disabled) { color: white; }
+.activity button:last-child { margin-top: auto; }
+#explorer-panel {
+  grid-area: side; width: clamp(248px, 20vw, 330px); display: flex; flex-direction: column;
+  border-right: 1px solid var(--border); overflow: auto;
+}
+.side-heading, .section-title { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.side-heading { padding: 0 8px 0 15px; min-height: 37px; border-bottom: 1px solid var(--border); }
+.side-heading h2 { font-size: 13px; }
+.side-heading button { font-size: 20px; width: 26px; height: 26px; padding: 0; border-radius: 3px; }
+.section-title { min-height: 29px; padding: 0 13px; background: #1f242b; font-weight: 600; }
+#match-count { color: var(--muted); font: 12px var(--mono); }
+.filters { display: grid; padding: 11px 12px; gap: 7px; }
+.filters label { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; }
+.filters select { padding: 3px 5px; height: 28px; font-size: 12px; }
+#graph-settings { margin-top: auto; border-top: 1px solid var(--border); }
+#graph-settings summary, #explorer summary { list-style: none; justify-content: flex-start; }
+#graph-settings summary::before, #explorer summary::before, .crate-row::before {
+  content: ""; width: 6px; height: 6px; flex: none; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); margin-right: 6px;
+}
+#graph-settings[open] summary::before, #explorer details[open] > summary::before, .crate-row[aria-expanded=true]::before {
+  transform: rotate(45deg); margin-top: -3px;
+}
+#graph-settings summary { gap: 6px; }
+#graph-settings.reviewing .general { display: none; }
+#graph-settings summary:hover { background: var(--field); }
+#explorer { flex: 1 0 110px; min-height: 110px; overflow: auto; padding-bottom: 10px; }
+#explorer button, #explorer summary {
+  display: flex; align-items: center; justify-content: flex-start; gap: 5px;
+  color: #d0d6df; width: 100%; height: 25px; padding: 0 10px 0 13px; white-space: nowrap;
+}
+#explorer span, .crumbs span, .statusbar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#explorer .crate-row { font-weight: 550; }
+#explorer .crate-row[aria-expanded=true] { scroll-margin-bottom: min(100px, 16dvh); }
+#explorer .crate-row .icon { color: var(--accent); }
+#explorer .crate-row[aria-current=true], #explorer .file-row[aria-current=true] { background: var(--selection); color: white; }
+#explorer .branch { margin-left: 16px; border-left: 1px solid #303740; }
+#explorer summary:hover { background: #252a31; }
+#explorer .file-row { padding-left: 28px; font-family: var(--mono); font-size: 12px; }
+.file-row .icon, #browse-source .icon { color: #edab77; }
+#explorer p { margin: 8px 14px; color: var(--muted); }
+#editor { grid-area: editor; min-width: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+#toggle-problems { position: relative; }
+.act-badge { position: absolute; bottom: 5px; right: 4px; border-radius: 9px; padding-inline: 5px; color: white; background: #096bac; font-size: 11px; }
+#problems-panel {
+  grid-row: 3; height: min(30dvh, 260px); display: flex; flex-direction: column;
+  background: var(--surface); border-top: 1px solid var(--border); min-width: 0;
+}
+.wb-problems-head { display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-bottom: 1px solid var(--border); }
+.wb-problems-head h2 { flex: none; font-size: 12px; color: white; border-bottom: 1px solid var(--blue); }
+#close-problems { flex: none; padding: 0 6px; font-size: 17px; background: transparent; border: none; }
+#wb-filters { display: flex; flex: 1; gap: 6px; overflow-x: auto; }
+.wb-chip { flex: none; font-size: 12px; color: var(--muted); padding: 1px 7px; background: transparent; border-color: transparent; }
+.wb-chip[aria-pressed=true] { color: white; background: var(--selection); }
+#wb-problems { overflow: auto; flex: 1; }
+.wb-problem {
+  display: grid; grid-template-columns: 9px minmax(70px, 145px) minmax(0, 1fr) auto;
+  align-items: center; gap: 8px; width: 100%; padding: 5px 12px; font-size: 12px;
+  text-align: left; border: 0; background: transparent;
+}
+.wb-problem[aria-current=true] { background: var(--selection); }
+.wb-badge { padding: 0 6px; border-radius: 8px; font-size: 11px; line-height: 1.6; color: #a9d2ff; background: #1b3350; }
+.wb-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-dot { width: 8px; height: 8px; border-radius: 50%; }
+.wb-dot.wb-danger { background: #ff8a8a; }
+.wb-dot.wb-warning { background: #f1b45f; }
+.wb-dot.wb-advice { background: #8ea4c2; }
+.wb-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.wb-detail code { color: #edf3fc; }
+#wb-problems p, #problem-stats { padding: 4px 12px; color: var(--muted); font-size: 11px; }
+#problem-stats { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.tabs button { flex: none; padding: 0 14px; height: 37px; border-right: 1px solid var(--border); font-size: 12px; }
+.tabs button:is([aria-pressed=true],[aria-expanded=true]) { background: var(--editor); color: white; box-shadow: inset 0 2px var(--blue); }
+#browse-graph .icon, #file-dependencies .icon { color: var(--accent); }
+#inspect { margin-left: auto; border: 0; }
+#graph-viewport {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0;
+}
+.graph-toolbar, .crumbs, .zoom { display: flex; align-items: center; }
+.graph-toolbar { padding: 3px 9px 3px 15px; justify-content: space-between; box-shadow: 0 2px 5px #0002; }
+.crumbs { min-width: 0; gap: 8px; color: #bac5d4; font-size: 12px; }
+.crumbs .icon { color: var(--accent); }
+#change-back { flex: none; color: var(--accent); padding: 2px 6px; font-size: 12px; white-space: nowrap; }
+.zoom { flex: none; font: 12px var(--mono); color: #b7c1ce; }
+.zoom button { width: 27px; height: 27px; padding: 0; font: 18px system-ui; border-radius: 3px; }
+#zoom-level { min-width: 4ch; text-align: center; }
+#drawing { position: relative; min-height: 0; overflow: hidden; }
 canvas {
   width: 100%;
-  height: clamp(340px, 57vh, 720px);
+  height: 100%;
   display: block;
   touch-action: none;
   cursor: grab;
   background: radial-gradient(ellipse at 50% 45%, #1b2d45, transparent 72%), #0b1321;
 }
 canvas:active { cursor: grabbing; }
-.scene-footer { padding: 7px 10px; border-top: 1px solid var(--border); }
+.scene-footer {
+  position: absolute; inset: auto auto 12px 12px; max-width: min(560px, calc(100% - 24px));
+  max-height: calc(100% - 24px); overflow: auto; color: #c1cbd9; font-size: 12px;
+  background: #101a2be8; border: 1px solid #364558; border-radius: 5px;
+}
+.scene-footer summary { padding: 4px 9px; }
+.scene-footer summary:hover { color: white; background: #26374a; }
+.scene-footer[open] { padding: 0 10px 8px; }
+.scene-footer[open] summary { margin: 0 -10px 4px; }
+.scene-footer small { display: block; font-size: inherit; }
 .legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-bottom: 3px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; overflow-wrap: anywhere; }
 .legend span::before { content: ""; flex: none; background: var(--color); width: 8px; height: 8px; border-radius: 50%; }
-#scene #graph-viewport { position: absolute; inset: 0; }
-#scene canvas { height: 100%; }
-#scene #scene-controls {
-  position: absolute;
-  inset: 12px 12px auto auto;
-  z-index: 3;
-  display: grid;
-  gap: 6px;
-  width: min(540px, calc(100% - 24px));
-  pointer-events: none;
-}
-#scene .filters, #scene .scene-actions, #scene .scene-footer, #scene .map-panel {
-  background: linear-gradient(145deg, rgb(141 185 242 / 24%), rgb(9 19 37 / 34%) 70%);
-  border: 1px solid rgb(181 214 255 / 29%);
-  border-top-color: rgb(218 235 255 / 56%);
-  border-left-color: rgb(202 226 255 / 42%);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 26%), inset 0 1px 0 rgb(236 246 255 / 15%);
-  -webkit-backdrop-filter: blur(6px) saturate(150%) brightness(1.2);
-  backdrop-filter: blur(6px) saturate(150%) brightness(1.2);
-}
-#scene-controls :is(button, select, input[type=search]) {
-  background: rgb(6 14 28 / 38%);
-  border-color: rgb(172 205 249 / 25%);
-  font-size: .86rem;
-  min-height: 32px;
-  padding: 4px 7px;
-}
-#scene-controls label { gap: 3px; font-size: .78rem; }
-#scene-controls #browse-insights { color: #cde5ff; border-color: #80b9ee80; background: #294c71a6; }
-#scene-controls #browse-insights:hover { background: #38618b; }
-#scene .filters { margin: 0; pointer-events: auto; }
-/* A change review only needs the view and the change pickers. */
-#crate-filters.reviewing .general { display: none; }
-#crate-filters.reviewing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#change-file-label { grid-column: span 2; }
-#change-crate-label[hidden] + #change-file-label { grid-column: 1 / -1; }
-#scene #scene-toolbar { padding: 0; }
-#scene .scene-actions { padding: 4px; gap: 4px; pointer-events: auto; }
-#scene .scene-footer summary { cursor: pointer; pointer-events: auto; color: var(--muted); font-size: .86rem; }
-#scene .scene-footer:not([open]) { padding: 4px 10px; }
-#scene .scene-footer[open] summary { margin-bottom: 4px; }
-#crate-filters.collapsed { display: none; }
-.panel-close { position: sticky; top: 0; float: right; margin: -4px -4px 0 8px; padding: 0 8px; line-height: 1.6; }
-#scene .scene-footer {
-  position: absolute;
-  inset: auto auto 12px 12px;
-  z-index: 3;
-  max-width: calc(100% - 24px);
-  pointer-events: none;
-}
-@media (max-width: 520px) {
-  #scene .scene-footer { padding: 8px 10px; }
-}
 #graph-tooltip {
   position: absolute;
   z-index: 2;
@@ -145,7 +210,20 @@ canvas:active { cursor: grabbing; }
   font-size: .9rem;
   box-shadow: 0 4px 14px #0005;
 }
-aside { padding: 10px; min-width: 0; overflow-wrap: anywhere; }
+#map-guide {
+  border: 1px solid #454e5c; border-radius: 4px;
+  background: #242a33; color: #dce4ef; box-shadow: 0 6px 24px #0006;
+  inset: auto auto 32px 8px; width: min(355px, 95vw); margin: 0; padding: 16px;
+  max-height: calc(100dvh - 48px); overflow-y: auto;
+}
+#map-guide dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+#map-guide dd { margin: 0; text-align: right; }
+#map-guide p { color: var(--muted); margin-top: 8px; }
+.statusbar { grid-area: status; display: flex; align-items: center; background: #096bac; color: white; gap: 20px; padding-inline: 12px; font-size: 12px; }
+.statusbar > span:first-child { display: flex; align-items: center; gap: 6px; flex: none; }
+#index-state { margin-left: auto; flex: none; }
+#inspector { grid-area: panel; width: clamp(288px, 25vw, 420px); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+.map-panel { --inset: 16px; padding: var(--inset); min-width: 0; overflow-wrap: anywhere; overflow: auto; overscroll-behavior: contain; }
 #route-label { margin-bottom: 14px; }
 #details > * + * { margin-top: 10px; }
 #details > code { display: block; color: var(--muted); font: .86rem/1.5 var(--mono); }
@@ -154,31 +232,34 @@ aside ol, aside ul { padding-left: 20px; margin-bottom: 0; }
 aside li + li { margin-top: 6px; }
 aside button, #code-relations button { padding: 4px 8px; text-align: left; overflow-wrap: anywhere; }
 
-#source-panel { padding: 10px; min-width: 0; }
-.map-panel {
-  justify-self: end;
-  width: min(100%, 340px);
-  max-height: 40dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  pointer-events: auto;
-}
-#source-panel.map-panel { width: 100%; }
-#test-plan-panel.map-panel { width: 100%; max-height: 52dvh; }
+#test-plan-panel > details { border-top: 1px solid var(--border); padding: 8px 0; }
+#test-plan-panel > details > summary { font-weight: 550; }
 #test-plan-panel > * + *, #test-plan-crate-detail > * + * { margin-top: 10px; }
 #test-plan-crate-detail h3 { margin-top: 14px; }
 #test-plan-panel code { overflow-wrap: anywhere; color: var(--accent); }
 #test-plan-panel p { color: var(--muted); }
-#source-panel .controls { margin-block: 8px; gap: 6px 8px; }
+#source-panel { display: flex; flex-direction: column; align-items: stretch; }
+#source-panel > * { flex-shrink: 0; }
+#back-to-insights { align-self: start; margin-bottom: 8px; }
+#source-panel .controls { display: flex; flex-wrap: wrap; margin-block: 8px; gap: 6px 8px; }
 #source-panel label { flex: 1 1 135px; }
-#source-status { margin-top: 5px; }
-#source-path { font: .9rem/1.6 var(--mono); color: var(--muted); overflow-wrap: anywhere; margin-top: 12px; }
+#source-title, #source-status { display: inline; }
+#source-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.source-location { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin-top: 12px; }
+#source-path { font: .9rem/1.6 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+#source-metrics {
+  display: inline-flex; align-items: center; gap: 7px; padding: 2px 5px;
+  font-size: 12px; color: #c9e6ff; border: 0; background: transparent;
+}
+#source-metrics:hover { background: var(--field); }
+#source-metrics::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tint); }
+#source-metrics::after { content: "→"; }
 #source-lines {
-  max-height: 30dvh;
+  flex: 1 0 200px; margin: 8px calc(-1 * var(--inset)) calc(-1 * var(--inset));
   overflow: auto;
-  background: rgb(6 14 28 / 45%);
+  background: #181c21;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 3px;
   padding: 10px 0;
   font: 13px/1.55 var(--mono);
   tab-size: 4;
@@ -186,135 +267,6 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 .source-line { display: flex; min-width: max-content; min-height: 1.55em; }
 .source-line:target, .source-line.active { background: #263d5b; }
 .source-number { color: var(--muted); min-width: 4.8em; text-align: right; padding-right: 1em; user-select: none; }
-.source-line code { white-space: pre; }
-.source-line button.source-number {
-  font: inherit; border: 0; border-radius: 0; padding: 0 1em 0 0; color: #92e0c6;
-  background: transparent; text-decoration: underline; text-underline-offset: 3px;
-}
-.source-line button.source-number:hover { background: #27425c; color: white; }
-#source-review-hint { color: var(--muted); font-size: .88rem; margin-block: 5px; }
-#code-relations { margin-block: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
-#code-relations ul { list-style: none; border-left: 2px solid var(--border); padding-left: 12px; }
-#code-relations li { margin-block: 6px; }
-@media (max-width: 520px) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters label:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
-}
-
-/* An editor window: activity bar, explorer, editor tabs, problems panel and
-   status bar. Every view fills the editor area those leave free. */
-:root { --act: 48px; --side: 280px; --tabs: 35px; --panel: 30vh; --status: 22px; --editor-left: calc(var(--act) + var(--side)); }
-:root.no-side { --side: 0px; }
-:root.no-panel { --panel: 0px; }
-:root.no-quality { --act: 0px; --side: 0px; --panel: 0px; --status: 0px; }
-#tabs { position: fixed; z-index: 30; top: 0; left: var(--editor-left); right: 0; height: var(--tabs); display: flex; overflow-x: auto; scrollbar-width: none; background: #0a0f18; }
-#tabs::after { content: ""; flex: 1; border-bottom: 1px solid var(--border); }
-#tabs [role=tab] { position: relative; flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; height: 100%; margin: 0; padding: 0 12px 0 10px; font-size: 13px; color: #8b9ab0; background: #0a0f18; border: 0; border-radius: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); cursor: pointer; }
-#tabs [role=tab][data-mode=file] { padding-right: 6px; }
-#tabs [role=tab]:hover { color: #edf3fc; background: #0e1520; }
-#tabs [role=tab][aria-selected=true] { color: #fff; background: #0c111b; border-bottom-color: transparent; }
-#tabs [role=tab][aria-selected=true]::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: #3b8eea; }
-#tabs [role=tab]:focus-visible { outline: 1px solid #3b8eea; outline-offset: -1px; }
-#tabs .tab-preview .tab-name { font-style: italic; }
-.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-.file-icon { color: #dea584; }
-.tab-map-icon { color: #6ea8fe; }
-.tab-review-icon { color: #c586c0; }
-.tab-close { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; visibility: hidden; }
-.tab-close-icon { width: 14px; height: 14px; }
-#tabs [role=tab]:is(:hover, [aria-selected=true]) .tab-close { visibility: visible; }
-.tab-close:hover { background: #ffffff1f; }
-#activity-bar { position: fixed; z-index: 30; top: 0; left: 0; bottom: var(--status); width: var(--act); display: flex; flex-direction: column; align-items: center; background: #070b12; border-right: 1px solid var(--border); overflow: hidden; }
-:root.no-quality #activity-bar { display: none; }
-#activity-bar button { position: relative; flex: none; width: 100%; max-width: none; height: 48px; display: grid; place-items: center; padding: 0; color: #6f7f96; background: none; border: 0; border-radius: 0; cursor: pointer; }
-#activity-bar button:hover, #activity-bar button[aria-pressed=true] { color: #edf3fc; }
-#toggle-explorer[aria-pressed=true]::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #edf3fc; }
-#activity-bar button:focus-visible { outline: 1px solid #3b8eea; outline-offset: -1px; }
-#activity-bar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.act-badge { position: absolute; right: 6px; bottom: 7px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 9px; font-weight: 600; line-height: 16px; text-align: center; color: #fff; background: #3b8eea; }
-#scene, .wb-editor, #insights:not(:modal) { position: fixed; top: var(--tabs); left: var(--editor-left); right: 0; bottom: calc(var(--panel) + var(--status)); }
-/* Details open in a right-hand pane, as in an editor, and the map makes room. */
-#scene { --pane: min(620px, 48%); }
-#side-pane {
-  position: absolute;
-  inset: 0 0 0 auto;
-  z-index: 4;
-  width: var(--pane);
-  display: flex;
-  flex-direction: column;
-  background: #0d1626;
-  border-left: 1px solid var(--border);
-}
-#side-pane[hidden] { display: none; }
-#scene.pane-open #graph-viewport { right: var(--pane); }
-#scene.pane-open #scene-controls { right: calc(var(--pane) + 12px); width: min(540px, calc(100% - var(--pane) - 24px)); }
-.pane-tabs { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); background: #0a111e; }
-.pane-tabs button { border: 0; border-radius: 0; border-right: 1px solid var(--border); background: none; padding: 8px 14px; color: var(--muted); }
-.pane-tabs button[aria-selected="true"] { color: var(--text, #edf3fc); background: #0d1626; box-shadow: inset 0 2px 0 var(--accent); }
-.pane-tabs #pane-close { margin-left: auto; border-right: 0; }
-#pane-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#scene #side-pane .map-panel {
-  flex: 1;
-  width: 100%;
-  max-height: none;
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-#side-pane .panel-close { display: none; }
-/* In the pane the source is the point: the tab names the panel, and the rest
-   of the tools fold away. */
-#side-pane #source-title, #side-pane #source-status, #side-pane #source-review-hint { display: none; }
-#side-pane #source-path { display: none; }
-#side-pane #source-panel { padding: 0; }
-#side-pane #source-tools { padding: 0 12px; }
-#side-pane #source-lines { margin: 0; border: 0; border-radius: 0; background: #0d1626; }
-.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 10px; font-size: .82rem; color: var(--muted); border-bottom: 1px solid var(--border); }
-.crumbs[hidden] { display: none; }
-.crumbs > span { flex: none; padding: 0 2px; }
-.crumbs select { min-width: 0; max-width: 60%; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; field-sizing: content; }
-.crumbs select:hover { color: var(--text, #edf3fc); background: #1b2a40; }
-#source-tools { margin-block: 4px; color: var(--muted); }
-#source-tools[open] { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-/* A change review needs only the way back, the review and the source. */
-#crate-filters.reviewing ~ #scene-toolbar :is(#toggle-filters, #browse-details, #file-dependencies) { display: none; }
-#side-pane #source-panel:not([hidden]) { display: flex; flex-direction: column; }
-#side-pane #source-lines { max-height: none; flex: 1; min-height: 12em; }
-#workbench h2 { font-size: .72rem; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
-.wb-explorer { position: fixed; z-index: 20; top: 0; bottom: var(--status); left: var(--act); width: var(--side); overflow: auto; padding: 0 0 10px; background: #0e1520; border-right: 1px solid var(--border); }
-:root.no-side .wb-explorer { display: none; }
-.wb-explorer h2 { position: sticky; top: 0; z-index: 1; height: var(--tabs); display: flex; align-items: center; margin: 0 0 2px; padding: 0 20px; font-size: 11px; background: #0e1520; text-transform: uppercase; }
-:is(.wb-crate, .wb-dir, .wb-file, .wb-problem, .wb-chip) { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
-.wb-crate, .wb-dir, .wb-file { --depth: 0; display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; padding: 0 10px 0 calc(8px + var(--depth) * 12px); border-radius: 0; background-image: repeating-linear-gradient(90deg, transparent 0 7px, #ffffff30 7px 8px, transparent 8px 12px); background-size: calc(var(--depth) * 12px) 100%; background-position: 8px 0; background-repeat: no-repeat; }
-.wb-file { padding-left: calc(30px + var(--depth) * 12px); }
-:is(.wb-crate, .wb-dir, .wb-file):focus-visible { outline: 1px solid #3b8eea; outline-offset: -1px; }
-.wb-dir, .wb-file { font-size: .82rem; }
-:is(.wb-crate, .wb-dir, .wb-file, .wb-problem):hover { background-color: #172235; }
-:is(.wb-file, .wb-problem)[aria-current=true] { background-color: #1d2d45; }
-.wb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-chevron { color: var(--muted); transition: transform .1s; }
-[aria-expanded=true] > .wb-chevron { transform: rotate(90deg); }
-.wb-bar { height: 4px; border-radius: 2px; background: #e0a85a; flex: none; }
-.wb-badge { flex: none; padding: 0 6px; border-radius: 8px; font-size: .7rem; line-height: 1.6; }
-.wb-danger { color: #ffb4b4; background: #4a1f25; }
-.wb-warning { color: #ffd59a; background: #46351a; }
-.wb-advice, .wb-count { color: #c5d3e6; background: #24324a; }
-.wb-edited { color: #a9d2ff; background: #1b3350; }
-.wb-editor { z-index: 20; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0c111b; }
-#wb-crumbs { flex: none; display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 12px; font-size: 12px; color: #8b9ab0; white-space: nowrap; overflow: hidden; }
-#wb-crumbs .icon { width: 14px; height: 14px; }
-.wb-crumb-sep { opacity: .7; }
-.wb-crumb:last-child { color: #edf3fc; }
-#wb-summary { padding: 10px 14px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
-.wb-verdict { display: grid; gap: 2px; justify-items: start; }
-.wb-next, .wb-facts { color: var(--muted); font-size: .82rem; }
-#wb-code { flex: 1; overflow: auto; padding: 6px 0 24px; font: .8rem/1.55 var(--mono); }
-.wb-line { display: flex; white-space: pre; }
 .wb-kw { color: #c586c0; }
 .wb-fn { color: #dcdcaa; }
 .wb-type { color: #4ec9b0; }
@@ -324,70 +276,174 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
 .wb-const { color: #b5cea8; }
 .wb-attr { color: #9cdcfe; }
 .wb-label { color: #d7ba7d; }
-.wb-no { width: 52px; flex: none; padding-right: 12px; text-align: right; color: #5d6f88; user-select: none; }
-.wb-lens { padding: 4px 0 0 64px; font: .72rem system-ui, sans-serif; color: var(--muted); }
-.wb-lens.wb-untested { color: #ffd59a; }
-.wb-problems { position: fixed; z-index: 20; left: var(--editor-left); right: 0; bottom: var(--status); height: var(--panel); display: flex; flex-direction: column; min-height: 0; background: #0c111b; border-top: 1px solid var(--border); }
-:root.no-panel .wb-problems { display: none; }
-.wb-problems-head { display: flex; text-transform: none; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
-.wb-problems-head h2 { flex: none; margin: 0; padding-bottom: 2px; white-space: nowrap; color: #edf3fc; border-bottom: 1px solid #6ea8fe; }
-#wb-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.wb-chip { padding: 1px 10px; font-size: .75rem; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); }
-.wb-chip[aria-pressed=true] { color: #edf3fc; background: var(--surface); }
-#wb-problems { overflow: auto; }
-.wb-problem { display: grid; grid-template-columns: 10px 150px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; padding: 4px 12px; font-size: .82rem; }
-.wb-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-dot { width: 8px; height: 8px; border-radius: 50%; }
-.wb-dot.wb-danger { background: #ff8a8a; }
-.wb-dot.wb-warning { background: #f1b45f; }
-.wb-dot.wb-advice { background: #8ea4c2; }
-.wb-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.wb-detail code { color: #edf3fc; }
-#wb-status { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--status); display: flex; align-items: center; gap: 18px; padding: 0 10px; font-size: .74rem; color: #fff; background: #007acc; white-space: nowrap; overflow: hidden; }
-#wb-status span { overflow: hidden; text-overflow: ellipsis; }
-.wb-status-count { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.wb-status-icon { width: 14px; height: 14px; }
-@media (max-width: 700px) { :root { --act: 0px; --side: 0px; } #activity-bar, .wb-explorer { display: none; } }
+.source-line code { white-space: pre; font: inherit; }
+.source-line button.source-number {
+  font: inherit; border: 0; border-radius: 0; padding: 0 1em 0 0; color: #92e0c6;
+  background: transparent; text-decoration: underline; text-underline-offset: 3px;
+}
+.source-line button.source-number:hover { background: #27425c; color: white; }
+#source-review-hint { color: var(--muted); font-size: .88rem; margin-block: 5px; }
+#code-relations { margin-block: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 3px; }
+#code-relations ul { list-style: none; border-left: 2px solid var(--border); padding-left: 12px; }
+#code-relations li { margin-block: 6px; }
+@media (max-width: 1000px) {
+  #inspector { grid-area: editor; justify-self: end; z-index: 2; width: min(365px, 100%); box-shadow: -8px 0 24px #0004; }
+  #inspect { display: none; }
+}
+@media (max-width: 760px) {
+  #scene { grid-template-columns: 42px auto minmax(0, 1fr) auto; }
+  #explorer-panel { grid-area: editor; width: min(320px, 100%); z-index: 3; box-shadow: 8px 0 24px #0004; }
+  .titlebar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; padding-inline: 9px; }
+  h1 { font-size: 0; }
+  h1 span, #quick-search kbd, #browse-insights svg, .statusbar > span:last-child { display: none; }
+  h1 svg { margin: 0; }
+  #quick-search input { padding-right: 5px; }
+  .tabs button { padding-inline: 9px; gap: 4px; }
+  .tabs button, #explorer button, #explorer summary, .filters select, .zoom button { min-height: 36px; }
+  .zoom button { width: 34px; }
+  .statusbar { gap: 10px; font-size: 11px; }
+  .map-panel { --inset: 12px; }
+  #source-panel label { flex-basis: 110px; }
+}
+@media (max-width: 530px) {
+  #index-state, .tabs button .icon { display: none; }
+  .wb-problem { grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 6px; }
+  .wb-detail { grid-column: 2 / -1; grid-row: 2; }
+  .tabs button { font-size: 11px; padding-inline: 6px; }
+  .graph-toolbar { padding-inline: 7px 3px; }
+  .crumbs { gap: 4px; }
+  .crumbs .icon { display: none; }
+  .scene-footer { font-size: 11px; }
+  .legend { gap: 3px 9px; }
+  #source-panel .controls { margin-block: 6px; }
+  #source-panel label { flex-basis: 125px; }
+  #source-panel button:not(.source-number) { margin-block: 2px; }
+}
 </style>
 </head>
 <body>
-<nav id="activity-bar" aria-label="アクティビティ"><button type="button" id="toggle-explorer" aria-pressed="true" title="エクスプローラー (Ctrl+B)" aria-label="エクスプローラー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6V4.5A1.5 1.5 0 0 1 10 3h6.5L20 6.5v10a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M13 6H5.5A1.5 1.5 0 0 0 4 7.5v12A1.5 1.5 0 0 0 5.5 21h10a1.5 1.5 0 0 0 1.5-1.5V10z"/><path d="M13 6v4h4"/></svg></button><button type="button" id="toggle-problems" aria-pressed="true" title="問題パネル (Ctrl+J)" aria-label="問題パネル"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 9.5v5M12 17.2v.3"/></svg></button></nav>
-<div id="tabs" role="tablist" aria-label="エディター"><button type="button" role="tab" data-mode="structure" aria-selected="false"><svg class="icon tab-map-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 1.5h3v3h-3zM2 11.5h3v3H2zM11 11.5h3v3h-3zM8 4.5v3M3.5 11.5v-4h9v4"/></svg><span class="tab-name">構造</span></button><button type="button" role="tab" data-mode="review" aria-selected="false"><svg class="icon tab-review-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4l1.2 1.2L5.5 3M2 9.5l1.2 1.2 2.3-2.2M7.5 4.2h6.5M7.5 9.7h6.5M7.5 13.2h6.5"/></svg><span class="tab-name">設計レビュー</span></button></div>
-<div id="workbench" hidden>
-<aside class="wb-explorer" aria-labelledby="wb-tree-title"><h2 id="wb-tree-title" title="バーは複雑さの合計">エクスプローラー</h2><div id="wb-tree"></div></aside>
-<section class="wb-editor" aria-label="選んだファイル"><nav id="wb-crumbs" aria-label="パス"></nav><div id="wb-summary"></div><div id="wb-code"></div></section>
-<section class="wb-problems" aria-labelledby="wb-problems-title"><div class="wb-problems-head"><h2 id="wb-problems-title">問題</h2><div id="wb-filters"></div></div><div id="wb-problems"></div></section>
-<footer id="wb-status"></footer>
+<main id="scene" aria-label="Pion Space">
+<header class="titlebar">
+  <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#94d8ff" d="M12 1 23 7 12 13 1 7Z"/><path fill="#419ff0" d="M1 9 11 14.5V24L1 18Z"/><path fill="#2177c9" d="M13 14.5 23 9V18L13 24Z"/></svg>Pion <span>Space</span></h1>
+  <label id="quick-search">
+    <svg class="icon" aria-hidden="true"><use href="#magnifier"/></svg>
+    <input id="search" type="search" aria-label="クレートを検索" placeholder="クレート名またはパスで検索" aria-keyshortcuts="/">
+    <kbd>/</kbd>
+  </label>
+  <button id="browse-insights" type="button" aria-haspopup="dialog" aria-controls="insights"><svg class="icon" viewBox="0 0 24 24"><path d="M14 20H4V3h12l4 4v4M15 3v5h5M8 9h3M8 13h4M16 18l2 2 4-5"/></svg>設計レビュー</button>
+</header>
+<nav class="activity" aria-label="ワークスペース">
+  <button id="toggle-explorer" aria-label="エクスプローラー" title="エクスプローラー (Ctrl/⌘ B)" aria-controls="explorer-panel" aria-expanded="true" aria-keyshortcuts="Control+b Meta+b">
+    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 7h9l4 4v11H8zM16 7v5h5M5 17H3V2h10v2"/></svg>
+  </button>
+  <button id="focus-search" aria-label="クレートを検索" title="クレートを検索 (/)"><svg class="icon" aria-hidden="true"><use href="#magnifier"/></svg></button>
+  <button id="browse-details" type="button" aria-label="クレート詳細" title="クレート詳細" aria-controls="details-panel" aria-expanded="false">
+    <svg class="icon" aria-hidden="true"><use href="#package"/></svg>
+  </button>
+  <button id="toggle-problems" type="button" title="問題 (Ctrl/⌘ J)" aria-label="問題" aria-controls="problems-panel" aria-expanded="false" aria-keyshortcuts="Control+j Meta+j" hidden>
+    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 1.5 21h21zM12 9v5m0 3v.5"/></svg>
+  </button>
+  <button id="browse-test-plan" type="button" aria-label="テスト計画" title="テスト計画" aria-controls="test-plan-panel" aria-expanded="false" hidden>
+    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8M10 2v7L3 20q-.5 2 2 2h14q2.5 0 2-2L14 9V2M7 14h10"/></svg>
+  </button>
+  <button popovertarget="map-guide" aria-label="操作ガイド" title="操作ガイド">
+    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1-2 3M12 17v.3"/></svg>
+  </button>
+</nav>
+<div id="explorer-panel">
+  <div class="side-heading">エクスプローラー<button id="collapse-tree" title="フォルダーをすべて折りたたむ" aria-label="フォルダーをすべて折りたたむ"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 15V4h11M8 8h12v12H8zM11 14h6"/></svg></button></div>
+  <div class="section-title">ワークスペース<span id="match-count" role="status"></span></div>
+  <div class="filters">
+    <label>領域<select id="group"><option value="">すべて</option></select></label>
+    <label>クレート<select id="crate"></select></label>
+  </div>
+  <div id="explorer" role="group" aria-label="クレートと Rust ファイル"></div>
+  <details id="graph-settings">
+    <summary class="section-title">グラフ設定</summary>
+    <div class="filters">
+      <label class="general">分析<select id="mode"><option value="direct">直接依存</option><option value="impact">変更の波及範囲</option><option value="upstream">間接依存先</option></select></label>
+      <label>表示<select id="structure-view" aria-label="構造の表示"><option value="all">構造と参照</option><option value="tree">ディレクトリ構造</option><option value="review">レイヤーの逆向き参照</option><option value="changes">差分レビュー</option></select></label>
+      <label class="general">依存種別<select id="kind"><option value="normal">通常依存</option><option value="all">通常・開発・ビルド</option></select></label>
+      <label id="change-crate-label" hidden>変更対象<select id="change-crate" aria-label="対象クレート"><option value="">まとめて表示</option></select></label>
+      <label id="change-file-label" hidden>ファイル<select id="change-file" aria-label="変更ファイル"><option value="">変更全体</option></select></label>
+      <label id="change-edge-label" hidden>参照<select id="change-edge"><option value="all">周辺の依存を含む</option><option value="delta">増減した依存のみ</option></select></label>
+    </div>
+  </details>
 </div>
-<main id="scene" aria-label="3D依存グラフ">
-<div id="scene-controls">
-<div class="controls filters" id="crate-filters">
-<label class="general">領域<select id="group"><option value="">すべて</option></select></label>
-<label class="general">クレートを検索<input id="search" type="search" placeholder="名前またはパス"></label>
-<label class="general">クレート<select id="crate"></select></label>
-<label class="general">分析<select id="mode"><option value="direct">直接依存</option><option value="impact">変更の波及範囲</option><option value="upstream">間接依存先</option></select></label>
-<label>構造の表示<select id="structure-view"><option value="all">構造と参照</option><option value="tree">ディレクトリ構造</option><option value="review">レイヤーの逆向き参照</option><option value="changes">差分レビュー</option></select></label>
-<label id="change-crate-label" hidden>変更クレート<select id="change-crate"><option value="">まとめて表示</option></select></label>
-<label id="change-file-label" hidden>変更ファイル<select id="change-file"><option value="">変更全体</option></select></label>
-<label id="change-edge-label" hidden>表示する参照<select id="change-edge"><option value="all">周辺の依存を含む</option><option value="delta">増減した依存のみ</option></select></label>
-<label class="general"><span>依存種別</span><select id="kind"><option value="normal">通常依存</option><option value="all">通常・開発・ビルド</option></select></label>
+<div id="editor">
+  <nav class="tabs" aria-label="エディター">
+    <button id="browse-graph" aria-pressed="true" aria-controls="graph-viewport"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="M10.5 8 6 15M13.5 8l4.5 7M8 18h8"/></svg>構造</button>
+    <button id="browse-source" type="button" aria-controls="source-panel" aria-expanded="false" disabled><svg class="icon" aria-hidden="true"><use href="#code-icon"/></svg>ソースコード</button>
+    <button id="file-dependencies" type="button" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h7v7H4zM13 14h7v7h-7zM7 10v8h6"/></svg>ファイル依存</button>
+    <button id="code-back" type="button" hidden>← 戻る</button>
+    <button id="graph-source" type="button" hidden>このファイルを読む</button>
+    <button id="inspect" title="クレート詳細" aria-controls="details-panel"><svg class="icon" aria-hidden="true"><use href="#package"/></svg>クレート詳細</button>
+  </nav>
+  <div id="graph-viewport">
+    <div class="graph-toolbar">
+      <div class="crumbs">
+        <button id="change-back" type="button" hidden>← 全体に戻る</button>
+        <svg class="icon" aria-hidden="true"><use href="#package"/></svg><span id="graph-path"></span>
+      </div>
+      <div class="zoom">
+        <button id="zoom-out" title="縮小" aria-label="縮小">−</button>
+        <output id="zoom-level" aria-label="倍率"></output>
+        <button id="zoom-in" title="拡大" aria-label="拡大">+</button>
+        <button id="reset-view" title="視点をリセット" aria-label="視点をリセット"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
+    </div>
+    <div id="drawing">
+      <canvas aria-label="Rustクレートの3D依存グラフ。ドラッグで移動、二本指で回転、ピンチで拡大縮小できます。"></canvas>
+      <div id="graph-tooltip" role="tooltip" hidden></div>
+      <details class="scene-footer" id="scene-notes">
+        <summary>説明と凡例</summary>
+        <div class="legend" id="legend"></div>
+        <small id="view-help" hidden>ドラッグで移動、二本指スワイプ・Shift＋ドラッグ・右ドラッグで回転。ピンチまたは Ctrl＋スクロールで拡大縮小、ダブルクリックで中心に戻す。</small>
+        <small id="map-help">ドラッグで移動、二本指スワイプまたは右ドラッグで回転、ピンチまたは Ctrl＋スクロールで拡大縮小、ダブルクリックで中心に戻す。色の輪郭はクレートの範囲、四角はディレクトリ、小さな点はRustファイル。橙の線は内側のレイヤーから外側への参照候補。</small>
+        <small id="change-summary" hidden></small>
+      </details>
+    </div>
+  </div>
+<section id="source-panel" class="map-panel" hidden>
+  <button id="back-to-insights" type="button" hidden>← 設計レビューに戻る</button>
+  <div id="source-heading">
+    <h2 id="source-title" tabindex="-1">ソースコード</h2>
+    <p id="source-status" role="status"></p>
+  </div>
+  <div class="controls" id="source-controls" hidden>
+    <label>ファイルを絞り込む<input id="file-query" type="search" placeholder="src/lib.rs"></label>
+    <label>Rustファイル<select id="source-file"></select></label>
+    <label>宣言へ移動<select id="source-symbol"></select></label>
+  </div>
+  <details id="code-relations">
+    <summary>宣言と参照箇所</summary>
+    <div class="controls">
+      <label>クレート内の宣言を検索<input id="symbol-query" type="search" placeholder="関数名・型名・モジュール名"></label>
+      <label>調べる宣言<select id="symbol-target"></select></label>
+    </div>
+    <div id="symbol-links" aria-live="polite"></div>
+  </details>
+  <p><button id="open-code-graph" type="button" disabled>宣言を 3D で見る</button> <button id="source-file-dependencies" type="button" hidden>ファイル依存を 3D で見る</button></p>
+  <div class="source-location">
+    <div id="source-path"></div>
+    <button id="source-metrics" type="button" aria-haspopup="dialog" title="このファイルの凝集と結合を設計レビューで確認" hidden></button>
+  </div>
+  <p id="source-review-hint" hidden>下線付きの行番号を選ぶと、関数の影響範囲を調べられます。</p>
+  <pre id="source-lines" aria-label="行番号付きRustソース" tabindex="0" hidden></pre>
+</section>
+<section id="problems-panel" aria-labelledby="wb-problems-title" hidden>
+  <div class="wb-problems-head">
+    <h2 id="wb-problems-title">問題</h2>
+    <div id="wb-filters"></div>
+    <button id="close-problems" aria-label="問題を閉じる">×</button>
+  </div>
+  <div id="wb-problems"></div>
+  <div id="problem-stats"></div>
+</section>
 </div>
-<div id="scene-toolbar">
-<div class="scene-actions">
-<button id="change-back" type="button" hidden>← 全体に戻る</button>
-<button id="toggle-filters" type="button" aria-controls="crate-filters" aria-expanded="true">設定を畳む</button>
-<button id="browse-insights" type="button" aria-haspopup="dialog" aria-controls="insights">設計レビュー</button>
-<button id="browse-test-plan" type="button" aria-controls="test-plan-panel" aria-expanded="false" hidden>テスト計画</button>
-<button id="browse-details" type="button" aria-controls="details-panel" aria-expanded="false">クレート詳細</button>
-<button id="browse-source" type="button" aria-controls="source-panel" aria-expanded="false" disabled>ソースコード</button>
-<button id="file-dependencies" type="button" hidden>ファイル依存</button>
-<button id="graph-source" type="button" hidden>このファイルを読む</button>
-<button id="code-back" type="button" hidden>戻る</button>
-</div>
-</div>
-<aside id="test-plan-panel" class="map-panel" aria-labelledby="test-plan-title" hidden>
-  <button class="panel-close" type="button" aria-label="閉じる">×</button>
-  <h2 id="test-plan-title" tabindex="-1">テスト計画</h2>
+<div id="inspector" hidden>
+  <div class="side-heading"><h2 id="panel-title" tabindex="-1">テスト計画</h2><button id="close-panel" aria-label="パネルを閉じる" title="閉じる (Esc)">×</button></div>
+<aside id="test-plan-panel" class="map-panel" aria-labelledby="panel-title" hidden>
   <p id="test-plan-totals"></p>
   <label id="test-plan-crate-label">選定したクレート<select id="test-plan-crate"></select></label>
   <div id="test-plan-crate-detail"></div>
@@ -403,60 +459,35 @@ aside button, #code-relations button { padding: 4px 8px; text-align: left; overf
     <summary id="test-plan-diagnostics-title"></summary>
     <ul id="test-plan-diagnostics-list"></ul>
   </details>
+  <details id="test-plan-evidence" hidden>
+    <summary>選定の根拠</summary>
+    <div id="test-plan-evidence-list"></div>
+  </details>
   <details id="test-plan-uncovered" hidden>
     <summary id="test-plan-uncovered-title"></summary>
     <ul id="test-plan-uncovered-list"></ul>
   </details>
 </aside>
-<aside id="details-panel" class="map-panel" hidden><button class="panel-close" type="button" aria-label="閉じる">×</button><label id="route-label" hidden>経路の終点<select id="route"></select></label><div id="details"><h2>クレート詳細</h2><p>クレートを選ぶと、依存関係と定義ファイルを表示します。</p></div></aside>
-<section id="source-panel" class="map-panel" hidden>
-  <button class="panel-close" type="button" aria-label="閉じる">×</button>
-  <button id="back-to-insights" type="button" hidden>← 設計レビューに戻る</button>
-  <h2 id="source-title" tabindex="-1">ソースコード</h2>
-  <p id="source-status" role="status"></p>
-  <nav class="crumbs" id="source-controls" aria-label="現在の場所" hidden>
-    <span id="crumb-crate"></span><span aria-hidden="true">›</span><select id="source-file" aria-label="Rustファイル"></select><span aria-hidden="true">›</span><select id="source-symbol" aria-label="宣言へ移動"></select>
-  </nav>
-  <details id="source-tools">
-  <summary>ツール</summary>
-  <div class="controls">
-    <label>ファイルを絞り込む<input id="file-query" type="search" placeholder="src/lib.rs"></label>
-  </div>
-  <details id="code-relations">
-    <summary>宣言と参照箇所</summary>
-    <div class="controls">
-      <label>クレート内の宣言を検索<input id="symbol-query" type="search" placeholder="関数名・型名・モジュール名"></label>
-      <label>調べる宣言<select id="symbol-target"></select></label>
-    </div>
-    <div id="symbol-links" aria-live="polite"></div>
-  </details>
-  <p><button id="open-code-graph" type="button" disabled>選択したファイルを3Dで見る</button> <button id="source-file-dependencies" type="button" hidden>このファイルの依存を3Dで見る</button></p>
-  </details>
-  <div id="source-path"></div>
-  <p id="source-review-hint" hidden>下線付きの行番号で関数の影響範囲を調べられます。</p>
-  <pre id="source-lines" aria-label="行番号付きRustソース" tabindex="0" hidden></pre>
-</section>
+<aside id="details-panel" aria-labelledby="panel-title" class="map-panel" hidden><label id="route-label" hidden>経路の終点<select id="route"></select></label><div id="details"><h2>クレート詳細</h2><p>クレートを選ぶと、依存関係と定義ファイルを表示します。</p></div></aside>
 </div>
-<aside id="side-pane" aria-label="詳細ペイン" hidden>
-<div class="pane-tabs" role="tablist">
-<button type="button" role="tab" data-panel="details">クレート詳細</button>
-<button type="button" role="tab" data-panel="source">ソースコード</button>
-<button type="button" role="tab" data-panel="plan" hidden>テスト計画</button>
-<button id="pane-close" type="button" aria-label="ペインを閉じる">×</button>
+<footer class="statusbar">
+  <span><svg class="icon" aria-hidden="true"><use href="#package"/></svg><span id="workspace-stats"></span></span>
+  <span id="selection-stats"></span>
+  <span id="index-state"></span>
+  <span>Rust</span>
+</footer>
+<div id="map-guide" popover>
+  <h2>操作ガイド</h2>
+  <dl><dt>クレートを検索</dt><dd><kbd>/</kbd></dd><dt>エクスプローラー</dt><dd><kbd>Ctrl / ⌘ B</kbd></dd><dt>問題</dt><dd><kbd>Ctrl / ⌘ J</kbd></dd><dt>パネルを閉じる・戻る</dt><dd><kbd>Esc</kbd></dd></dl>
+  <p>銀河を選ぶとクレート内の星座が開きます。星を選ぶとファイルのソースを読めます。</p>
+  <p>ドラッグで移動、二本指スワイプか右ドラッグで回転します。ピンチや Ctrl＋スクロールで拡大縮小できます。</p>
+  <p>表示の切り替えと変更ファイルの絞り込みは、エクスプローラー下部の「グラフ設定」から行えます。</p>
 </div>
-<div id="pane-body"></div>
-</aside>
-<div id="graph-viewport">
-<canvas aria-label="Rustクレートの3D依存グラフ。ドラッグで移動、二本指で回転、ピンチで拡大縮小できます。"></canvas>
-<div id="graph-tooltip" role="tooltip" hidden></div>
-</div>
-<details class="scene-footer" id="scene-notes">
-<summary>説明と凡例</summary>
-<div class="legend" id="legend"></div>
-<small id="view-help" hidden>ドラッグで移動、二本指スワイプまたは右ドラッグで回転、ピンチまたは Ctrl＋スクロールで拡大縮小、ダブルクリックで中心に戻す。</small>
-<small id="map-help">ドラッグで移動、二本指スワイプまたは右ドラッグで回転、ピンチまたは Ctrl＋スクロールで拡大縮小、ダブルクリックで中心に戻す。色の輪郭はクレートの範囲、四角はディレクトリ、小さな点はRustファイル。橙の線は内側のレイヤーから外側への参照候補。</small>
-<small id="change-summary" hidden></small>
-</details>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="magnifier" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/></symbol>
+  <symbol id="package" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="code-icon" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6M17 6l6 6-6 6M14 3l-4 18"/></symbol>
+</svg>
 </main>
 <script id="workspace" type="application/json">__PION_WORKSPACE__</script>
 <script id="source-snapshot" type="application/json">__PION_SOURCE_SNAPSHOT__</script>

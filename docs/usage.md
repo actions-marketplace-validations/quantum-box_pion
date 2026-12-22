@@ -417,6 +417,27 @@ is taken, the next free one among the 20 above it is used, and the
 address it prints is the one to open. Stop it with Ctrl-C. Only the page
 itself is served.
 
+Space opens on **構造**. In **差分レビュー**, each galaxy represents a crate
+with changed files or a direct dependency on a changed file. Bright stars
+mark edits. Hover over a galaxy to see outgoing references in green and
+incoming references in blue. With no SCIP index, the arrows show direct
+Cargo dependencies between visible crates. Click a galaxy to see files
+grouped by directory. Among directories of the same size, stars cluster
+more tightly where a larger share of indexed references stay inside the
+directory. Hover over a star to see this ratio when available, then
+select it to read the source. Press Escape or use **全体に戻る** to
+return. With no changes, **銀河（全体）** shows the workspace.
+Open **グラフ設定** at the bottom of the explorer to filter by changed
+crate or file, or choose **構造と参照** for the directory and reference grid.
+
+Drag to pan. Swipe with two fingers, right-drag or Shift-drag to orbit.
+Each galaxy has its own tilt. Turn it edge-on to see the central bulge
+and the arms pass in front of it. Nearby stars move farther across the
+screen as you pan. Pinch or Ctrl-scroll to zoom and double-click to
+re-centre. **視点をリセット** restores the opening angle. Press **/** to search
+for a crate and **Ctrl+B** to toggle the explorer. With a SCIP index,
+**Ctrl+J** opens the problems panel. Use Command on macOS.
+
 Pass a saved plan from the same workspace to open the test plan panel:
 
 ```bash
@@ -449,6 +470,11 @@ only with people who can access that code.
 
 To compare the working tree with a trusted commit in one step, run
 [`cargo pion review --base HEAD`](quality.md#review-the-working-tree-against-git).
+Pion gives the temporary checkout its own Cargo target and build directories.
+This keeps generated files from that revision out of the working tree's
+build, even when `CARGO_TARGET_DIR` is shared. The working tree retains
+its normal build settings.
+
 See [design measurements](quality.md#read-cohesion-and-coupling) for
 function groups, shared state, responsibilities and data flow evidence.
 The [agent guide](agent.md) explains `--format agent`, `--suggestions`,
@@ -544,7 +570,9 @@ signal never adds an edge or selects a test.
 
 | Changed file | Tests selected |
 | --- | --- |
-| A file inside a crate (`.rs`, `Cargo.toml`, `build.rs`, SQL, fixtures, ...) | That crate, and every workspace crate that depends on it |
+| An independent `tests/NAME.rs` root or an explicitly mapped test input | The [corresponding integration executables](verify.md#choose-test-targets), or individual tests for an indexed test edit |
+| Declared Markdown with no detected Rust consumer | No Rust tests. External checks still see the change. |
+| Another file inside a crate (`.rs`, `Cargo.toml`, `build.rs`, SQL, fixtures, ...) | That crate, and every workspace crate that depends on it |
 | `Cargo.lock` | The crates that depend on a package the lockfile now resolves differently. When the way to the package goes through an optional dependency the crate's default features leave off, the crate is selected with the features of its own that turn it on, and a crate none of whose features do is not selected |
 | The root `Cargo.toml` | The crates built from a package whose `[workspace.dependencies]` entry differs. A change to the member lists alone selects nothing; a change to anything else (a profile, a patch, the resolver) selects every crate |
 | `rust-toolchain.toml`, `clippy.toml`, `.cargo/` | Every crate |
@@ -577,8 +605,9 @@ a changed definition is affected, and so on, until it reaches test functions.
 | An item macro generates methods inside an `impl` | Pion follows references to the receiver type when SCIP resolves it to a workspace definition |
 | A local `macro_rules!` invocation writes a trait implementation | When all arms name the same literal receiver, the macro and indexed callbacks in its arguments can affect users of that type |
 | A `Debug::fmt` or `Display::fmt` implementation changes | If SCIP identifies the core formatting trait, Pion includes users of the receiver type to cover implicit formatting calls |
-| A changed line is outside every definition (an import, an attribute, an `impl` header, a macro call) | The crate runs all its tests, and so do its dependents |
-| A file is missing from the index or has no matching Git line diff, as with an untracked file | Same |
+| A private named `use`, private `mod` or stable `impl` header with known consumers in a head index | The [indexed functions and methods in its scope](verify.md#choose-test-targets) |
+| A changed line outside every definition with no resolved scope | The crate runs all its tests, and so do its dependents |
+| A file is missing from the index or has no matching Git line diff, as with an untracked file | Same, except for independent integration targets |
 | An item is defined inside a function body (a mock in a test) | It belongs to that function: it cannot be named from outside |
 | A blank line or comment is added between items | Ignored |
 
@@ -662,6 +691,10 @@ cargo pion audit --plan plan.json --junit target/nextest/ci/junit.xml
 
 `audit` lists the tests that failed in the full run but were not selected,
 and exits with status 1 when there are any.
+
+Prefer nextest JUnit for a plan that selects integration targets. Its
+`classname` identifies the package and executable. Plain libtest logs only
+identify the executable, so package-specific counts can be incomplete.
 
 When the full run uses `cargo test` instead of nextest, pass its output with
 `--libtest`. A CI job log works as it is; with GitHub Actions the failed jobs

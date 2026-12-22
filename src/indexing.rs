@@ -1,10 +1,10 @@
 //! Index reuse has the same opt-in context and input boundary as verification.
 //! Keep the diagnostic log with the index, including on cache hits.
+mod cache;
+mod incremental;
 use crate::cli::Failure;
-use crate::reuse::{State, version};
+use cache::Saved;
 use camino::Utf8Path;
-use pion::git;
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
 use std::process::{Command, Stdio};
@@ -12,58 +12,10 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-struct Saved {
-    state: State,
-    key: String,
-}
-
-fn digest(index: &[u8], log: &[u8]) -> String {
-    let mut hash = Sha256::new();
-    hash.update((index.len() as u64).to_le_bytes());
-    hash.update(index);
-    hash.update(log);
-    format!("{:x}", hash.finalize())
-}
-
-impl Saved {
-    fn new(workspace: &Utf8Path, dir: &Utf8Path, context: &str) -> Result<Self, Failure> {
-        let root = git::repository_root(workspace)?.canonicalize_utf8()?;
-        let state = State::new(&root, dir, context)?;
-        let mut hash = Sha256::new();
-        serde_json::to_writer(&mut hash, &("scip", workspace))?;
-        version(&mut hash, "rust-analyzer", &["--version"])?;
-        let key = format!("{:x}", hash.finalize());
-        Ok(Self { state, key })
-    }
-
-    fn read(&self) -> Option<(Vec<u8>, Vec<u8>)> {
-        let path = |ext: &str| self.state.dir.join(format!("{}.{ext}", self.key));
-        let checksum = fs::read_to_string(path("sha256")).ok()?;
-        let index = fs::read(path("scip")).ok()?;
-        let log = fs::read(path("log")).ok()?;
-        (digest(&index, &log) == checksum).then_some((index, log))
-    }
-
-    fn restore(&self, path: &Utf8Path, log: &Utf8Path) -> Result<bool, Failure> {
-        let Some((index, diagnostics)) = self.read() else {
-            return Ok(false);
-        };
-        fs::write(path, index)?;
-        fs::write(log, diagnostics)?;
-        self.state.check()?;
-        Ok(true)
-    }
-
-    fn write(&self, index: &Utf8Path, log: &[u8]) -> Result<(), Failure> {
-        let index = fs::read(index)?;
-        self.state.check()?;
-        self.state.write(&format!("{}.scip", self.key), &index)?;
-        self.state.write(&format!("{}.log", self.key), log)?;
-        self.state.write(
-            &format!("{}.sha256", self.key),
-            digest(&index, log).as_bytes(),
-        )
-    }
+pub enum Outcome {
+    Generated,
+    Reused,
+    Updated(usize),
 }
 
 pub fn prepare(
@@ -71,21 +23,45 @@ pub fn prepare(
     path: &Utf8Path,
     log: &Utf8Path,
     reuse: Option<(&Utf8Path, &str)>,
-) -> Result<bool, Failure> {
+    incremental: bool,
+) -> Result<Outcome, Failure> {
     ensure_parent(path)?;
-    let saved = reuse
-        .map(|(dir, context)| Saved::new(workspace, dir, context))
+    let Some((dir, context)) = reuse else {
+        generate(workspace, path, log)?;
+        return Ok(Outcome::Generated);
+    };
+    let saved = Saved::new(workspace, dir, context, incremental)?;
+    let snapshot = incremental
+        .then(|| incremental::Snapshot::capture(&saved))
         .transpose()?;
-    if let Some(saved) = &saved
-        && saved.restore(path, log)?
+    let outcome = prepare_cached(&saved, snapshot.as_ref(), workspace, path, log)?;
+    if let Some(snapshot) = snapshot {
+        snapshot.publish(&saved)?;
+    }
+    Ok(outcome)
+}
+
+fn prepare_cached(
+    saved: &Saved,
+    snapshot: Option<&incremental::Snapshot>,
+    workspace: &Utf8Path,
+    path: &Utf8Path,
+    log: &Utf8Path,
+) -> Result<Outcome, Failure> {
+    if saved.restore(path, log)? {
+        Ok(Outcome::Reused)
+    } else if let Some((index, diagnostics, changed)) =
+        snapshot.and_then(|s| s.update(saved, workspace))
     {
-        return Ok(true);
-    }
-    let diagnostics = generate(workspace, path, log)?;
-    if let Some(saved) = saved {
+        fs::write(path, index)?;
+        fs::write(log, &diagnostics)?;
         saved.write(path, &diagnostics)?;
+        Ok(Outcome::Updated(changed))
+    } else {
+        let diagnostics = generate(workspace, path, log)?;
+        saved.write(path, &diagnostics)?;
+        Ok(Outcome::Generated)
     }
-    Ok(false)
 }
 
 fn ensure_parent(path: &Utf8Path) -> Result<(), Failure> {

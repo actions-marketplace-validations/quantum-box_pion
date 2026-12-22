@@ -9,6 +9,9 @@
 //! Occurrence { range = 1, symbol = 2, symbol_roles = 3, enclosing_range = 7 }
 //! ```
 
+mod relocate;
+pub use relocate::relocate_lines;
+
 use std::cmp::Ordering;
 
 /// A zero-based position in a source file.

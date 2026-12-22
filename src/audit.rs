@@ -14,6 +14,9 @@ pub struct Outcome {
     /// The crate, taken from the test binary's id (`package` or
     /// `package::binary`), which nextest writes as the `classname`.
     pub package: String,
+    /// nextest executable suffix. Needed for integration-target selections.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binary: Option<String>,
     pub test: String,
     pub failed: bool,
 }
@@ -21,6 +24,15 @@ pub struct Outcome {
 /// Reads the `<testcase>` elements of a JUnit XML report as nextest writes
 /// it. A test case counts as failed when it holds a `<failure>` or `<error>`.
 pub fn read_junit(xml: &str) -> Vec<Outcome> {
+    read_timed_junit(xml)
+        .into_iter()
+        .map(|(case, _)| case)
+        .collect()
+}
+
+/// Durations are in microseconds. Missing, invalid and skipped timings are
+/// unsuitable for ordering. They still count in the ordinary audit.
+pub fn read_timed_junit(xml: &str) -> Vec<(Outcome, Option<u64>)> {
     let mut outcomes = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find("<testcase") {
@@ -43,11 +55,21 @@ pub fn read_junit(xml: &str) -> Vec<Outcome> {
         let classname = attribute(opening, "classname");
         if let (Some(test), Some(classname)) = (name, classname) {
             let package = classname.split("::").next().unwrap_or("").to_owned();
-            outcomes.push(Outcome {
-                package,
-                test,
-                failed: body.contains("<failure") || body.contains("<error"),
-            });
+            let us = attribute(opening, "time")
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|s| (0.0..=86400.0).contains(s) && !body.contains("<skipped"))
+                .map(|s| ((s * 1_000_000.0).round() as u64).max(1));
+            outcomes.push((
+                Outcome {
+                    package,
+                    binary: classname
+                        .split_once("::")
+                        .map(|(_, binary)| binary.to_owned()),
+                    test,
+                    failed: body.contains("<failure") || body.contains("<error"),
+                },
+                us,
+            ));
         }
         rest = after;
     }
@@ -93,6 +115,7 @@ pub fn read_libtest(log: &str) -> Vec<Outcome> {
         if !test.is_empty() && !test.contains(' ') {
             outcomes.push(Outcome {
                 package: package.clone(),
+                binary: None,
                 test: test.to_owned(),
                 failed,
             });
@@ -134,11 +157,25 @@ fn unescape(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
+impl Outcome {
+    /// The full nextest identity, or the executable recorded in libtest output.
+    pub fn executable(&self) -> std::borrow::Cow<'_, str> {
+        match &self.binary {
+            Some(binary) => format!("{}::{binary}", self.package).into(),
+            None => self.package.as_str().into(),
+        }
+    }
+
+    fn selected(&self, plan: &TestPlan) -> bool {
+        plan.selects(&self.executable(), &self.test)
+    }
+}
+
 /// The failed tests the plan did not select.
 pub fn missed(plan: &TestPlan, outcomes: &[Outcome]) -> Vec<Outcome> {
     outcomes
         .iter()
-        .filter(|outcome| outcome.failed && !plan.selects(&outcome.package, &outcome.test))
+        .filter(|outcome| outcome.failed && !outcome.selected(plan))
         .cloned()
         .collect()
 }
@@ -157,7 +194,7 @@ pub fn summarize(plan: &TestPlan, outcomes: &[Outcome]) -> AuditReport {
         observed: outcomes.len(),
         selected: outcomes
             .iter()
-            .filter(|outcome| plan.selects(&outcome.package, &outcome.test))
+            .filter(|outcome| outcome.selected(plan))
             .count(),
         failed: outcomes.iter().filter(|outcome| outcome.failed).count(),
         missed: missed(plan, outcomes),
@@ -187,6 +224,7 @@ mod tests {
     fn reads_each_test_case_and_whether_it_failed() {
         let outcome = |package: &str, test: &str, failed| Outcome {
             package: package.into(),
+            binary: None,
             test: test.into(),
             failed,
         };
@@ -196,7 +234,10 @@ mod tests {
             [
                 outcome("fx-auth", "tests::creates_user", false),
                 outcome("fx-auth", "tests::rejects_expired_token", true),
-                outcome("fx-auth", "sign_up_flow", false),
+                Outcome {
+                    binary: Some("flow".into()),
+                    ..outcome("fx-auth", "sign_up_flow", false)
+                },
             ]
         );
     }
@@ -216,6 +257,7 @@ test-auth\tRun tests\t2026-11-20T12:00:03.0000000Z test sign_up_flow ... ok
 ";
         let outcome = |package: &str, test: &str, failed| Outcome {
             package: package.into(),
+            binary: None,
             test: test.into(),
             failed,
         };

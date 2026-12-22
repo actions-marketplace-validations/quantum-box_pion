@@ -26,7 +26,7 @@ For a quick type check, use `--stage check`. To run the type check and lint
 together, use `--stage check,clippy`. Each run prints the deferred work.
 To avoid the cost of building an index, use existing
 [compiler records](usage.md#references-from-the-compiler) with `--refs DIR`
-and the appropriate `--refs-revision`. Omit both inputs for a package-level plan.
+and the appropriate `--refs-revision`. Omit both inputs to use Cargo targets and declared inputs alone.
 
 When the change is ready, re-index the working tree, run every selected
 stage and compare test outcomes with a fresh full run.
@@ -76,6 +76,100 @@ For unknown changed paths, `workspace_fallback` requests workspace-wide
 Cargo checks and keeps the result incomplete even if those commands pass.
 Inspect `plan.uncovered`. See the [selection rules](usage.md#how-a-change-spreads)
 for package, symbol, scenario and deployable scope.
+
+## Choose test targets
+
+Pion uses Cargo metadata to recognize a unique, default-enabled integration
+test root such as `tests/receipt.rs`. An edit to a named test can select that
+test alone with an index. An edit outside individual tests, such as adding
+`mod support;`, selects the entire `receipt` executable. Shared modules,
+ambiguous roots, feature-gated targets and references from another source
+keep the ordinary selection rules. When the build plan only needs integration
+executables in one package, check and Clippy use the same `--test` flags.
+
+For other files, opt in per package in `Cargo.toml`. Paths are relative to the
+package. Use an exact file path for each test input and list **all** integration
+targets that exercise it.
+
+```toml
+[package.metadata.pion]
+documentation = ["README.md", "docs"]
+
+[package.metadata.pion.test-inputs]
+"src/space/map.ts" = ["checks", "comparison", "narrowing"]
+```
+
+Only declared Markdown documents can leave the Rust scope. Pion checks for
+direct Rust reads, include macros and build script references. An unknown
+target keeps the broader scope. These declarations are assumptions about
+the project. Review them when a build script, generated input, dynamic path
+or new test changes what reads a file. Leave a file undeclared when its
+consumers are uncertain. Keep separate checks such as TypeScript type
+checking and browser tests in CI. Checks selected via `--checks` still
+see documentation and assets. Without a matching checkout, a historical
+`--head` comparison falls back to the ordinary file rules.
+
+With an index of the edited source, Pion can also match a private named
+import to its consumers, a private module to its indexed functions, and
+an implementation header to the methods on the same type and trait.
+The JSON field `scopes` records the path, one-based line and definitions.
+Globs, ambiguous scopes, missing references and unresolved deletions
+keep the broader fallback. A package-wide reason in the same change
+takes precedence over all narrower selections.
+
+## Add observed calls
+
+Capture a trace once on the same clean revision as the reference index.
+This runs the workspace tests in temporary copies, so use a trusted checkout.
+
+```sh
+cargo pion index --output target/pion/before.scip
+cargo pion trace --format json > target/pion/before.trace.json
+# After editing
+cargo pion verify --base HEAD --scip target/pion/before.scip --scip-revision base \
+  --trace target/pion/before.trace.json --stage test --execute
+```
+
+`plan`, `run` and `verify` accept `--trace` with `--scip` or `--refs`.
+Observed paths can add tests, including tests that launch a Cargo binary
+whose entry point then calls the changed function. The static coverage
+fallback remains active. Check `trace.matched_probes`, `excluded_probes`
+and `stale_files` for gaps. An observed edge needs a matching source
+fingerprint and a unique definition at the recorded location.
+
+## Run a few tests first
+
+Keep a previous nextest JUnit file in an ignored directory. Repeat
+`--timings` to use multiple reports. With this option alone Pion orders
+test jobs using historical duration and failures, retaining all selected
+work. For early feedback on a change that requires a full run, add
+`--first N` and a matching reference index.
+
+```sh
+cargo pion verify --base HEAD --scip target/pion/index.scip \
+  --timings target/pion/full.xml --first 5 --execute --format json
+# Follow up with all selected stages and an independent full run.
+cargo pion verify --base HEAD --scip target/pion/index.scip \
+  --timings target/pion/full.xml --execute --audit-full
+```
+
+Pion ranks measured jobs by mean summed test time divided by the smoothed
+failure rate `(failed reports + 1) / (reports + 2)`, lowest first. The
+estimate excludes compilation and startup. It cannot predict wall time
+for a parallel suite. Add `--prioritize-similar` to break ties by shared
+references. Unmeasured jobs follow in their original order.
+
+`--first` chooses up to N measured names reachable from the change. It
+cannot introduce names from a report. A consistent historical binary ID
+can help choose a current Cargo target for this partial run. The full
+schedule ignores these hints. Compatible consecutive names share a command
+unless `--fail-fast` is set. Ambiguous names can match several executables,
+and a missing name triggers the normal retry. With no measured candidates
+the command returns an error. Use `--stage test` for the selected scope.
+
+The entire normal schedule stays in `deferred`. Even when the quick pass
+succeeds, `execution.complete` remains false. Run without `--first` to
+finish. The flag cannot be combined with `--stage` or `--audit-full`.
 
 ## Order tests by shared references
 
@@ -176,8 +270,9 @@ cargo pion verify --base HEAD --scip target/pion/index.scip \
 
 Pion includes the Git root, HEAD, file contents and Unix modes of all
 Git-visible inputs, the working directory, context, tool versions and
-selected Rust/Cargo settings in the cache identity. It checks the tree
-again before publishing results. Symlinks and submodules are unsupported.
+selected Rust/Cargo settings in the cache identity. These settings include
+`CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR`.
+Pion checks the tree again before publishing results. Symlinks and submodules are unsupported.
 Index reuse also verifies a digest of the index and diagnostic log.
 Individual Cargo results include the command and expected names. The
 cache never substitutes for a full audit, a broader retry, an external
@@ -188,6 +283,27 @@ A different diff can legitimately select more work. Compare wall time
 with and without reuse on the same machine, with the same Cargo target
 directory. Keep [shadow runs](shadow-ci.md) to detect selection gaps
 before relying on the fast path.
+
+## Update an index after small edits
+
+To opt in, start with a Git-backed Rust source tree and use the same trusted
+reuse directory and context for both invocations.
+
+```sh
+cargo pion index --incremental --reuse-dir target/pion/reuse --context local-v1
+# Edit the source or documentation
+cargo pion index --incremental --reuse-dir target/pion/reuse --context local-v1
+```
+
+Matching inputs restore an exact index. For changed inputs Pion checks the
+previous snapshot, its digests and the committed source. It can reuse
+declared documentation changes and remap SCIP positions for inserted or
+removed blank lines and ordinary line comments when tokens and columns
+are preserved. It also accepts equal-width decimal changes in a bare
+integer return from a simple, unannotated function. The verification
+result cache still requires the exact checkout. Any unsupported edit,
+missing mapping, tool change or damaged entry triggers a fresh index.
+Diagnostics on a remapped index describe the previous full generation.
 
 ## Measure the trade-off
 

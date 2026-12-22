@@ -28,6 +28,7 @@ jobs:
       # rustup reads the channel and components from rust-toolchain.toml.
       - run: rustup show active-toolchain
       - run: cargo fmt --check
+      - run: python3 -B scripts/test_pion_shadow.py
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
         env:
@@ -94,7 +95,7 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           base="$(git merge-base "$PR_BASE" HEAD)"
-          python3 scripts/pion-shadow.py --base "$base" --pion "$PWD/target/debug/cargo-pion" \
+          python3 scripts/pion-shadow.py --skip-identical --base "$base" --pion "$PWD/target/debug/cargo-pion" \
             --fixture-manifest tests/fixtures/workspace/Cargo.toml \
             --out "$RUNNER_TEMP/pion-shadow" >> "$GITHUB_STEP_SUMMARY"
       - name: Explain the selection

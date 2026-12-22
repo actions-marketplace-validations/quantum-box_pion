@@ -1,5 +1,8 @@
 //! Load both sides of a change once for plan, run and verify. The build
 //! plan uses Cargo relationships before tests are narrowed by symbol.
+pub(crate) mod roles;
+mod runtime;
+mod structure;
 use crate::cli::{Failure, reference_graph};
 use camino::{Utf8Path, Utf8PathBuf};
 use clap::ValueEnum;
@@ -34,6 +37,9 @@ pub struct Selecting {
     /// analysis
     #[arg(long, value_name = "DIR", conflicts_with = "scip")]
     refs: Option<Utf8PathBuf>,
+    /// Add tests observed by `pion trace --format json` on the indexed revision
+    #[arg(long, value_name = "JSON")]
+    trace: Option<Utf8PathBuf>,
     /// Which revision the index or the records describe. `base` lets one
     /// index, built once for a commit, serve every change made on top of it
     #[arg(long, value_enum, default_value_t = Indexed::Head, alias = "refs-revision")]
@@ -101,11 +107,16 @@ pub struct Selected {
     pub symbols: Option<ReferenceGraph>,
 }
 
-pub fn compute(args: &Selecting, verify: bool) -> Result<Selected, Failure> {
+fn project(args: &Selecting) -> Result<(Utf8PathBuf, WorkspaceGraph), Failure> {
     let manifest = args.manifest_path.canonicalize_utf8()?;
     let directory = manifest.parent().ok_or("the manifest path has no parent")?;
     let repository = git::repository_root(directory)?.canonicalize_utf8()?;
     let graph = WorkspaceGraph::load(&manifest, &repository)?;
+    Ok((repository, graph))
+}
+
+pub fn compute(args: &Selecting, verify: bool) -> Result<Selected, Failure> {
+    let (repository, graph) = project(args)?;
     let paths = git::changed_paths(&repository, &args.base, args.head.as_ref())?;
     let inputs = Inputs {
         args,
@@ -114,6 +125,9 @@ pub fn compute(args: &Selecting, verify: bool) -> Result<Selected, Failure> {
         paths: &paths,
     };
     let symbols = inputs.symbols()?;
+    if args.trace.is_some() && symbols.is_none() {
+        return Err("--trace requires --scip or --refs for the recorded revision".into());
+    }
     let changes = ChangeSet::classify(paths.iter().cloned(), &graph);
     let (plan, build) = inputs.plans(&changes, symbols.as_ref(), verify)?;
     Ok(Selected {
@@ -133,6 +147,15 @@ struct Inputs<'a> {
     paths: &'a [RepoPath],
 }
 type Lines = BTreeMap<RepoPath, Vec<ChangedLine>>;
+
+fn trivia(line: &ChangedLine) -> bool {
+    line.gap_to.is_none()
+        && !line.addition_only
+        && line
+            .text
+            .as_deref()
+            .is_some_and(|s| s.trim().is_empty() || s.trim_start().starts_with("//"))
+}
 
 impl Inputs<'_> {
     fn versions(&self, path: Option<RepoPath>) -> Result<Option<(String, String)>, Failure> {
@@ -224,19 +247,23 @@ impl Inputs<'_> {
                 "Pion: using all reference levels; requires base SCIP, a body-only diff, and no scenario selection"
             );
         }
-        let revision = match args.scip_revision {
-            Indexed::Base => Some(&args.base),
-            Indexed::Head => args.head.as_ref(),
-        };
         reference_graph(
             args.scip.as_deref(),
             args.refs.as_deref(),
             self.graph,
-            |path| match revision {
-                Some(rev) => git::file_at(self.repo, rev, path).ok().flatten(),
-                None => std::fs::read_to_string(self.repo.join(path.as_path())).ok(),
-            },
+            |path| self.read_indexed(path),
         )
+    }
+
+    fn read_indexed(&self, path: &RepoPath) -> Option<String> {
+        let revision = match self.args.scip_revision {
+            Indexed::Base => Some(&self.args.base),
+            Indexed::Head => self.args.head.as_ref(),
+        };
+        match revision {
+            Some(rev) => git::file_at(self.repo, rev, path).ok().flatten(),
+            None => std::fs::read_to_string(self.repo.join(path.as_path())).ok(),
+        }
     }
 
     fn scenarios(
@@ -295,7 +322,10 @@ impl Inputs<'_> {
             .map(|(before, after)| ManifestChange::between(&before, &after));
         let (scenarios, roots) = self.scenarios(symbols)?;
         let deployables = self.deployables()?;
-        let mut planner = Planner::new(self.graph).with_scenarios(&scenarios, &roots);
+        let roles = roles::detect(self.graph, self.repo, changes, self.args.head.as_ref())?;
+        let mut planner = Planner::new(self.graph)
+            .with_scenarios(&scenarios, &roots)
+            .with_input_roles(&roles);
         if let Some(change) = &lock {
             planner = planner.with_lock_change(change);
         }
@@ -331,6 +361,39 @@ impl Inputs<'_> {
         Ok((plan, build))
     }
 
+    // A comment can share a replacement hunk with code. Only ignore it
+    // when both revisions prove that no binding or reference was removed.
+    fn validate_trivia(&self, lines: &mut Lines) -> Result<(), Failure> {
+        for (path, changes) in lines {
+            if path.as_path().extension() == Some("rs")
+                && changes.iter().any(trivia)
+                && let Some((before, after)) = self.versions(Some(path.clone()))?
+                && crate::relocation::map(&before, &after).is_some()
+            {
+                changes.retain(|change| !trivia(change));
+            }
+        }
+        Ok(())
+    }
+
+    fn index_changes(
+        &self,
+        symbols: &ReferenceGraph,
+    ) -> Result<(Lines, pion::plan::Scopes), Failure> {
+        if self.args.scip_revision == Indexed::Base {
+            return Ok((self.lines(Side::Base)?, Default::default()));
+        }
+        let mut lines = self.lines(Side::Head)?;
+        self.validate_trivia(&mut lines)?;
+        let scopes = structure::resolve(
+            symbols,
+            &lines,
+            |path| self.read_indexed(path),
+            |path| Ok(git::file_at(self.repo, &self.args.base, path)?),
+        )?;
+        Ok((lines, scopes))
+    }
+
     fn test_plan(
         &self,
         planner: Planner<'_>,
@@ -343,13 +406,18 @@ impl Inputs<'_> {
             let build = verify.then(|| plan.clone());
             return Ok((plan, build));
         };
-        let side = match self.args.scip_revision {
-            Indexed::Base => Side::Base,
-            Indexed::Head => Side::Head,
-        };
-        let lines = self.lines(side)?;
+        let (lines, scopes) = self.index_changes(symbols)?;
         let build = verify.then(|| planner.plan(changes)).transpose()?;
+        let planner = match &self.args.trace {
+            Some(path) => {
+                planner.with_observations(runtime::load(self.graph, symbols, path, |path| {
+                    self.read_indexed(path)
+                })?)
+            }
+            None => planner,
+        };
         let plan = planner
+            .with_scopes(scopes)
             .with_narrowing(Narrowing {
                 symbols,
                 lines: &lines,

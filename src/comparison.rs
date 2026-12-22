@@ -59,12 +59,6 @@ pub struct Args {
     timeout: u64,
 }
 
-fn pion(action: &str) -> Result<Command, Failure> {
-    let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.args(["pion", action]);
-    Ok(cmd)
-}
-
 fn git() -> Command {
     let mut cmd = Command::new("git");
     cmd.args(["-c", "core.hooksPath=/dev/null"])
@@ -149,6 +143,20 @@ fn add_input(
 }
 
 impl Run<'_> {
+    fn pion(&self, action: &str, workspace: &Utf8Path) -> Result<Command, Failure> {
+        let mut cmd = Command::new(std::env::current_exe()?);
+        cmd.args(["pion", action]);
+        if workspace != self.root {
+            // The temporary checkout can have identical Cargo fingerprints.
+            // Keep its build scripts out of the working tree's OUT_DIR, even
+            // with a shared target directory or separate build directory.
+            let target = workspace.join("target");
+            cmd.env("CARGO_TARGET_DIR", &target)
+                .env("CARGO_BUILD_BUILD_DIR", target);
+        }
+        Ok(cmd)
+    }
+
     fn command(&self, cmd: &mut Command, cwd: &Utf8Path) -> Result<Vec<u8>, Failure> {
         Ok(invoke(cmd, cwd, self.args.timeout, false)?.0)
     }
@@ -192,7 +200,7 @@ impl Run<'_> {
         }
         let path = self.output.join(name);
         say!("Indexing {name} …");
-        let mut index = pion("index")?;
+        let mut index = self.pion("index", root)?;
         index.arg("--output").arg(&path);
         let (summary, _) = invoke_live(&mut index, root, self.args.timeout, false, true)?;
         say!("{}", String::from_utf8_lossy(&summary).trim_end());
@@ -227,7 +235,7 @@ impl Run<'_> {
     }
 
     fn baseline(&self, root: &Utf8Path, scip: &Utf8Path) -> Result<(), Failure> {
-        let mut cmd = pion("insights")?;
+        let mut cmd = self.pion("insights", root)?;
         cmd.args(["--format", "json", "--label", &self.commit])
             .arg("--scip")
             .arg(scip);
@@ -240,7 +248,7 @@ impl Run<'_> {
     }
 
     fn current(&self, action: &str, scip: &Utf8Path) -> Result<Command, Failure> {
-        let mut cmd = pion(action)?;
+        let mut cmd = self.pion(action, &self.root)?;
         cmd.arg("--scip")
             .arg(scip)
             .arg("--snapshot")
@@ -298,7 +306,7 @@ impl Run<'_> {
     }
 
     fn preview(&self, scip: &Utf8Path) -> Result<(), Failure> {
-        let mut cmd = pion("verify")?;
+        let mut cmd = self.pion("verify", &self.root)?;
         cmd.args(["--base", &self.commit, "--format", "json"])
             .arg("--scip")
             .arg(scip);

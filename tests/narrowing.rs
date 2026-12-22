@@ -104,8 +104,17 @@ impl Fixture {
     }
 
     fn plan_changes(&self, lines: BTreeMap<RepoPath, Vec<ChangedLine>>) -> TestPlan {
+        self.plan_with_roles(lines, &Default::default())
+    }
+
+    fn plan_with_roles(
+        &self,
+        lines: BTreeMap<RepoPath, Vec<ChangedLine>>,
+        roles: &pion::plan::InputRoles,
+    ) -> TestPlan {
         let changes = ChangeSet::classify(lines.keys().cloned(), &self.graph);
         Planner::new(&self.graph)
+            .with_input_roles(roles)
             .with_narrowing(Narrowing {
                 symbols: &self.symbols,
                 lines: &lines,
@@ -142,6 +151,7 @@ fn selected(plan: &TestPlan) -> Vec<String> {
     let mut lines = Vec::new();
     for (package, crate_plan) in &plan.crates {
         match &crate_plan.selection {
+            Selection::Targets { .. } => panic!("no target roles in this fixture"),
             Selection::All => lines.push(format!("{package}: *")),
             Selection::Tests(tests) => {
                 lines.extend(tests.iter().map(|test| format!("{package}: {test}")))
@@ -610,6 +620,24 @@ fn embedded(html: &str, id: &str) -> serde_json::Value {
     serde_json::from_str(field).unwrap()
 }
 
+fn compile_space(sources: &[&str]) -> String {
+    let result = Command::new("node")
+        .args([
+            "--experimental-strip-types",
+            "scripts/compile-space.mts",
+            "-",
+        ])
+        .args(sources)
+        .output()
+        .expect("compile the Space scripts");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    String::from_utf8(result.stdout).unwrap()
+}
+
 #[test]
 fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage() {
     use serde_json::{Value, json};
@@ -735,7 +763,22 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
             .contains("new.rs")
     );
     // Exercise the typed plan and the review in the same generated page.
-    let plan = Fixture::load().plan_edit("core/src/token.rs", "self.age > LIMIT");
+    let mut roles = pion::plan::InputRoles::default();
+    roles.documentation.insert(path("tools/README.md"));
+    roles
+        .integrations
+        .insert(path("tools/tests/test.rs"), ["test".to_string()].into());
+    let plan = Fixture::load().plan_with_roles(
+        BTreeMap::from([
+            (
+                path("core/src/token.rs"),
+                vec![edit("core/src/token.rs", "self.age > LIMIT")],
+            ),
+            (path("tools/README.md"), vec![]),
+            (path("tools/tests/test.rs"), vec![]),
+        ]),
+        &roles,
+    );
     fs::write(dir.join("plan.json"), serde_json::to_vec(&plan).unwrap()).unwrap();
     assert!(
         space
@@ -789,24 +832,25 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
     ] {
         assert!(body.contains(&format!(r#"data-view="{view}""#)), "{view}");
     }
-    assert!(script.contains("<script>") && script.contains("pionInsights();"));
+    // A shared Cargo output directory can leave scripts from a different
+    // revision in an otherwise current HTML page. Check the executable script.
+    let current = compile_space(&[
+        "src/space/map.ts",
+        "src/space/galaxy.ts",
+        "src/space/similarity.ts",
+        "src/space/design.ts",
+        "src/space/quality.ts",
+        "src/space/insights.ts",
+        "src/space/workbench.ts",
+    ]);
+    assert!(
+        script.contains(&format!("<script>\n{current}\n</script>")),
+        "embedded Space scripts must match the current TypeScript sources"
+    );
+    assert!(script.contains("pionInsights();"));
     if let Some(output) = std::env::var_os("PION_SPACE_SMOKE_HTML") {
         let (page, end) = html.rsplit_once("</body>").expect("HTML body");
-        let result = Command::new("node")
-            .args([
-                "--experimental-strip-types",
-                "scripts/compile-space.mts",
-                "-",
-                "tests/browser/space.ts",
-            ])
-            .output()
-            .expect("compile the browser test");
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let probe = String::from_utf8(result.stdout).unwrap();
+        let probe = compile_space(&["tests/browser/space.ts"]);
         fs::write(
             output,
             format!("{page}<script>{probe}</script></body>{end}"),
@@ -817,6 +861,14 @@ fn space_and_cli_agree_on_an_uncommitted_workspace_with_partial_index_coverage()
     assert_eq!(workspace["insights"], report);
     let plan = embedded(&html, "pion-test-plan");
     assert_eq!(plan["narrowed_tests"], 2);
+    assert_eq!(plan["documentation"], json!(["tools/README.md"]));
+    assert!(
+        plan["crates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["package"] == "fx-tools" && c["integration"] == json!(["test"]))
+    );
     assert_eq!(
         plan["scenarios"][0]["path"],
         "api/tests/scenarios/sign_in.yaml"

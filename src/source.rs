@@ -357,7 +357,7 @@ impl Reader<'_> {
     }
 }
 
-fn first_argument(call: &Macro) -> Option<Expr> {
+pub(crate) fn first_argument(call: &Macro) -> Option<Expr> {
     let parse = |tokens: ParseStream<'_>| {
         if call
             .path
@@ -375,7 +375,7 @@ fn first_argument(call: &Macro) -> Option<Expr> {
     parse.parse2(call.tokens.clone()).ok()
 }
 
-fn text_value(expr: &Expr) -> Option<String> {
+pub(crate) fn text_value(expr: &Expr) -> Option<String> {
     match expr {
         Expr::Lit(ExprLit {
             lit: Lit::Str(value),

@@ -197,6 +197,7 @@ fn selected(plan: &TestPlan) -> Vec<String> {
     let mut lines = Vec::new();
     for (package, crate_plan) in &plan.crates {
         match &crate_plan.selection {
+            Selection::Targets { .. } => panic!("no target roles in this fixture"),
             Selection::All => lines.push(format!("{package}: *")),
             Selection::Tests(tests) => {
                 lines.extend(tests.iter().map(|test| format!("{package}: {test}")))

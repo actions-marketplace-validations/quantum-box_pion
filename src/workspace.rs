@@ -164,6 +164,17 @@ impl WorkspaceGraph {
             .collect()
     }
 
+    /// The package directory relative to Git, and its optional Pion input declarations.
+    pub fn input_metadata(&self, name: &PackageName) -> Option<(Utf8PathBuf, &serde_json::Value)> {
+        let package = self.graph.metadata(self.ids.get(name)?).ok()?;
+        let dir = package
+            .manifest_path()
+            .parent()?
+            .strip_prefix(self.workspace_root())
+            .ok()?;
+        Some((self.root.join(dir), package.metadata_table().get("pion")?))
+    }
+
     /// The path of `path` inside the workspace root, or `None` when the file
     /// is outside the workspace.
     pub fn workspace_relative<'a>(&self, path: &'a RepoPath) -> Option<&'a Utf8Path> {

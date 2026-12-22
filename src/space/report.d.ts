@@ -35,6 +35,7 @@ interface PlanReview {
     package: string;
     all: boolean;
     tests: string[];
+    integration?: string[];
     test_paths: Partial<Record<string, string[]>>;
     reasons: string[];
     features: string[];
@@ -43,6 +44,17 @@ interface PlanReview {
   scenario_diagnostics: { issue: string; scenarios: string[] }[];
   checks: { id: string; selected: boolean; invariant: string | null; inputs: CheckInput[]; reasons: string[] }[];
   uncovered: string[];
+  documentation?: string[];
+  scopes?: Record<string, Record<string, {
+    kind: "import" | "module" | "impl";
+    definitions: string[];
+  }>>;
+  trace?: {
+    baseline_tests: number;
+    matched_probes: number;
+    excluded_probes: number;
+    stale_files: string[];
+  };
   whole_crates: number;
   narrowed_tests: number;
   traced_in_whole_crates: number;
