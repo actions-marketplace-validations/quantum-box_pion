@@ -171,8 +171,9 @@ pub fn write(args: &Args, plan: Option<&TestPlan>) -> Result<(), Failure> {
 }
 
 fn write_review(output: &mut impl Write) -> std::io::Result<()> {
-    const SCRIPTS: [&[u8]; 6] = [
+    const SCRIPTS: [&[u8]; 7] = [
         include_bytes!(concat!(env!("OUT_DIR"), "/map.js")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/galaxy.js")),
         include_bytes!(concat!(env!("OUT_DIR"), "/similarity.js")),
         include_bytes!(concat!(env!("OUT_DIR"), "/design.js")),
         include_bytes!(concat!(env!("OUT_DIR"), "/quality.js")),

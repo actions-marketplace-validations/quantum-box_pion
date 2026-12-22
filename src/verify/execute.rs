@@ -1,5 +1,6 @@
 use super::cache::Cache;
-use super::plan::{Job, Kind, Options, Schedule};
+use super::job::{Job, Kind};
+use super::plan::{Options, Schedule};
 use crate::cli::Failure;
 use crate::process;
 use pion::audit;
@@ -246,7 +247,14 @@ fn run_checked(job: &Job, program: &str, timeout: u64) -> Result<ResultRow, Fail
     if row.passed() && !observed(job, &row.tests) {
         if job.expected.is_empty() {
             row.status = Status::Inconclusive;
-            row.detail = Some("no test outcomes observed for the selected scope".into());
+            row.detail = Some(
+                if row.tests.is_empty() {
+                    "no test outcomes observed for the selected scope"
+                } else {
+                    "an expected test was absent from its integration executable"
+                }
+                .into(),
+            );
             return Ok(row);
         }
         // A stale index or a generated test name can make libtest exit 0
@@ -317,6 +325,7 @@ mod tests {
             expected: vec![name.to_owned()],
             witnesses: BTreeSet::new(),
             priority: None,
+            timing: None,
         };
         let jobs = [job("ok"), job("later")];
         let mut ran = ResultRow::new(Status::Passed);

@@ -158,6 +158,10 @@ fn space_offers_the_design_review_and_index_instructions_without_an_index() {
     );
     for script in [
         "buildWorkspaceFileGraph",
+        "drawChangeSummary",
+        "createGalaxyScene",
+        "drawConstellation",
+        "pionWorkbench",
         "pionInsights",
         "pionQuality",
         "pionDesign",
@@ -307,6 +311,10 @@ inputs = [{ kind = "build", path = "ignored.cfg" }]
 fn traces_a_cargo_binary_to_the_test_that_launched_it() {
     let repo = Repository::new();
     repo.write(
+        "app/src/lib.rs",
+        "pub fn decision() -> bool { true }\n#[test] fn direct(){assert!(decision());}\n",
+    );
+    repo.write(
         "app/src/main.rs",
         r#"fn main() {
     let result = fixture::decision();
@@ -347,7 +355,69 @@ fn real_cli() {
         && call["via_command"] == false
         && call["caller"] == id("main")
         && call["callee"] == id("decision")));
-    assert_eq!(data["baseline_tests"], 1);
+    assert_eq!(data["baseline_tests"], 2);
+    repo.command("git", &["add", "."]);
+    repo.command(
+        "git",
+        &[
+            "-c",
+            "user.name=Pion",
+            "-c",
+            "user.email=pion@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "Add CLI tests",
+        ],
+    );
+    repo.write("target/calls.json", &data.to_string());
+    repo.write("target/refs/input.json",&serde_json::json!({
+        "package":"fixture",
+        "definitions":[
+            {"id":"fixture::decision","name":"decision","file":"app/src/lib.rs","callable":true,"first_line":1,"last_line":1},
+            {"id":"fixture::direct","name":"direct","file":"app/src/lib.rs","callable":true,"first_line":2,"last_line":2,"test":"direct"},
+            {"id":"fixture::main","name":"main","file":"app/src/main.rs","callable":true,"first_line":1,"last_line":4},
+            {"id":"fixture::real_cli","name":"real_cli","file":"app/tests/launch.rs","callable":true,"first_line":5,"last_line":8,"test":"real_cli"}
+        ],
+        "mentions":[], "affects":[["fixture::decision","fixture::direct"]]
+    }).to_string());
+    repo.write(
+        "app/src/lib.rs",
+        "pub fn decision() -> bool { false }\n#[test] fn direct(){assert!(decision());}\n",
+    );
+    let indexed = ["--refs", "target/refs", "--refs-revision", "base"];
+    let first = repo.plan(&indexed);
+    assert_eq!(
+        first["crates"]["fixture"]["selection"]["tests"],
+        serde_json::json!(["direct"])
+    );
+    let args = [indexed.as_slice(), &["--trace", "target/calls.json"]].concat();
+    let plan = repo.plan(&args);
+    let cases = &plan["crates"]["fixture"];
+    assert_eq!(
+        cases["selection"]["tests"],
+        serde_json::json!(["direct", "real_cli"]),
+        "{plan}"
+    );
+    assert!(
+        cases["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["reason"] == "observed"
+                && r["via_command"] == true
+                && r["test"] == "real_cli")
+    );
+    let stale = repo.plan(&["--refs", "target/refs", "--trace", "target/calls.json"]);
+    assert_eq!(
+        stale["trace"]["stale_files"],
+        serde_json::json!(["app/src/lib.rs"])
+    );
+    assert_eq!(
+        stale["crates"]["fixture"]["selection"]["tests"],
+        serde_json::json!(["direct"])
+    );
 }
 
 #[test]

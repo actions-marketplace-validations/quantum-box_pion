@@ -16,6 +16,12 @@ pub(crate) struct PlanReview<'a> {
     scenario_diagnostics: Vec<ScenarioDiagnosticReview<'a>>,
     checks: Vec<CheckReview<'a>>,
     uncovered: &'a [RepoPath],
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    documentation: &'a BTreeSet<RepoPath>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    scopes: &'a pion::plan::Scopes,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trace: Option<&'a pion::plan::TraceCoverage>,
     whole_crates: usize,
     narrowed_tests: usize,
     traced_in_whole_crates: usize,
@@ -26,6 +32,8 @@ struct CrateReview<'a> {
     package: &'a PackageName,
     all: bool,
     tests: &'a BTreeSet<TestName>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    integration: Vec<&'a str>,
     test_paths: &'a BTreeMap<TestName, Vec<SymbolId>>,
     reasons: Vec<String>,
     features: &'a BTreeSet<String>,
@@ -68,7 +76,7 @@ impl<'a> PlanReview<'a> {
                         traced_in_whole_crates += planned.traced_tests.len();
                         &planned.traced_tests
                     }
-                    Selection::Tests(tests) => {
+                    Selection::Tests(tests) | Selection::Targets { tests, .. } => {
                         narrowed_tests += tests.len();
                         tests
                     }
@@ -79,6 +87,7 @@ impl<'a> PlanReview<'a> {
                     package,
                     all,
                     tests,
+                    integration: planned.selection.integration().collect(),
                     test_paths: &planned.test_paths,
                     reasons: reasons.into_iter().map(describe).collect(),
                     features: &planned.features,
@@ -118,6 +127,9 @@ impl<'a> PlanReview<'a> {
                 })
                 .collect(),
             uncovered: &plan.uncovered,
+            documentation: &plan.documentation,
+            scopes: &plan.scopes,
+            trace: plan.trace.as_ref(),
             whole_crates,
             narrowed_tests,
             traced_in_whole_crates,
@@ -126,6 +138,53 @@ impl<'a> PlanReview<'a> {
 
     /// Keep details bounded for GitHub's step summary. The counts always
     /// describe the full plan, and the saved JSON retains every entry.
+    fn explain_scope(&self, report: &mut String, limit: usize) {
+        let targets: usize = self.crates.iter().map(|c| c.integration.len()).sum();
+        if targets > 0 {
+            writeln!(
+                report,
+                "\n{targets} integration test executables selected in full."
+            )
+            .unwrap();
+        }
+        if let Some(t) = self.trace {
+            writeln!(
+                report,
+                "\nObserved {} baseline tests. Matched {} probes, excluded {}. Stale files {}.",
+                t.baseline_tests,
+                t.matched_probes,
+                t.excluded_probes,
+                t.stale_files.len()
+            )
+            .unwrap();
+        }
+        for (path, lines) in self.scopes.iter().take(limit) {
+            writeln!(
+                report,
+                "\nResolved {} changed header line(s) in {}.",
+                lines.len(),
+                code(path.as_path().as_str())
+            )
+            .unwrap();
+        }
+        for doc in self.documentation.iter().take(limit) {
+            writeln!(
+                report,
+                "\nDocumentation outside Rust scope {}",
+                code(doc.as_path().as_str())
+            )
+            .unwrap();
+        }
+        if self.traced_in_whole_crates != 0 {
+            writeln!(
+                report,
+                "\n{} tests in whole-crate runs also have an individual reference path.",
+                self.traced_in_whole_crates,
+            )
+            .unwrap();
+        }
+    }
+
     pub(crate) fn markdown(&self) -> String {
         const CRATE_LIMIT: usize = 40;
         const TEST_LIMIT: usize = 3;
@@ -148,15 +207,7 @@ impl<'a> PlanReview<'a> {
             self.uncovered.len(),
         )
         .unwrap();
-        if self.traced_in_whole_crates != 0 {
-            writeln!(
-                report,
-                "\n{} tests in whole-crate runs also have an individual reference path.",
-                self.traced_in_whole_crates,
-            )
-            .unwrap();
-        }
-
+        self.explain_scope(&mut report, FILE_LIMIT);
         if !self.crates.is_empty() {
             report.push_str("\n#### Selected crates\n\n");
             if self
@@ -168,11 +219,7 @@ impl<'a> PlanReview<'a> {
                 report.push_str("Reference paths run from the changed definition to the test.\n\n");
             }
             for planned in self.crates.iter().take(CRATE_LIMIT) {
-                let label = if planned.all {
-                    String::from("all tests")
-                } else {
-                    format!("{} selected tests", planned.tests.len())
-                };
+                let label = planned.label();
                 writeln!(report, "- {} · {label}", code(planned.package.as_str())).unwrap();
                 if !planned.features.is_empty() {
                     let features = planned
@@ -337,6 +384,10 @@ pub(super) fn describe_scenario(reason: &ScenarioReason) -> String {
 pub(super) fn describe(reason: &Reason) -> String {
     match reason {
         Reason::FileChanged { path } => format!("changed: {path}"),
+        Reason::IntegrationTarget { path, targets } => format!(
+            "{path} selects integration targets {}",
+            targets.iter().cloned().collect::<Vec<_>>().join(", ")
+        ),
         Reason::DependsOnCrate { package } => format!("depends on: {package}"),
         Reason::DependsOnExternal {
             name,
@@ -354,25 +405,53 @@ pub(super) fn describe(reason: &Reason) -> String {
         Reason::DependsOnWorkspaceDependency { name } => {
             format!("workspace dependency changed: {name}")
         }
+        Reason::Observed {
+            through,
+            test,
+            via_command,
+        } => format!(
+            "observed {test} reaching {through}{}",
+            if *via_command { " via CLI" } else { "" }
+        ),
         Reason::Reaches { changed } => format!("reaches: {changed}"),
-        Reason::FellBack { cause } => match cause {
-            FallbackCause::WorkspaceGlobal { path } => {
-                format!("workspace-wide input changed: {path}")
-            }
-            FallbackCause::NotInIndex { path } => {
-                format!("could not match the Git line diff to the index: {path}")
-            }
-            FallbackCause::OutsideDefinitions { path, line } => {
-                format!("changed outside every definition: {path}:{line}")
-            }
-            FallbackCause::UnnamedTest { test } => format!("a reached test has no name: {test}"),
-            FallbackCause::NotRecorded { package } => {
-                format!("references were not recorded for: {package}")
-            }
-            FallbackCause::NoRunnableReferences => {
-                "a changed definition reached no runnable test or scenario".to_owned()
-            }
-        },
+        Reason::FellBack { cause } => describe_fallback(cause),
+    }
+}
+
+fn describe_fallback(cause: &FallbackCause) -> String {
+    match cause {
+        FallbackCause::WorkspaceGlobal { path } => {
+            format!("workspace-wide input changed: {path}")
+        }
+        FallbackCause::NotInIndex { path } => {
+            format!("could not match the Git line diff to the index: {path}")
+        }
+        FallbackCause::OutsideDefinitions { path, line } => {
+            format!("changed outside every definition: {path}:{line}")
+        }
+        FallbackCause::UnnamedTest { test } => format!("a reached test has no name: {test}"),
+        FallbackCause::NotRecorded { package } => {
+            format!("references were not recorded for: {package}")
+        }
+        FallbackCause::NoRunnableReferences => {
+            "a changed definition reached no runnable test or scenario".to_owned()
+        }
+    }
+}
+
+impl CrateReview<'_> {
+    fn label(&self) -> String {
+        if self.all {
+            String::from("all tests")
+        } else if !self.integration.is_empty() {
+            format!(
+                "{} integration targets and {} named tests",
+                self.integration.len(),
+                self.tests.len()
+            )
+        } else {
+            format!("{} selected tests", self.tests.len())
+        }
     }
 }
 

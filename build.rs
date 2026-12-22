@@ -9,6 +9,7 @@ fn main() {
         .arg(env::var_os("OUT_DIR").unwrap());
     for name in [
         "map",
+        "galaxy",
         "similarity",
         "design",
         "quality",

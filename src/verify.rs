@@ -2,9 +2,11 @@
 //! then choose test executables where both index and target metadata agree.
 mod cache;
 mod execute;
+mod job;
 mod plan;
 mod priority;
 mod targets;
+mod timing;
 use crate::cli::{Failure, say};
 use plan::Format;
 pub use plan::{Options, Schedule};
@@ -61,7 +63,7 @@ pub fn run(schedule: Schedule, options: &Options, start: Instant) -> Result<Exit
 fn print_jobs(schedule: &Schedule, execution: Option<&execute::Report>) {
     if !schedule.deferred.is_empty() {
         say!(
-            "Partial verification. {} jobs deferred by --stage.",
+            "Partial verification. {} jobs deferred.",
             schedule.deferred.len()
         );
     }
@@ -82,6 +84,14 @@ fn print_jobs(schedule: &Schedule, execution: Option<&execute::Report>) {
             }
         } else {
             say!("  {}", job.display());
+        }
+        if let Some(cost) = &job.timing {
+            say!(
+                "    Historical test time {:.1} ms from {} report(s), {} with failures",
+                cost.mean_us as f64 / 1000.0,
+                cost.samples,
+                cost.failures
+            );
         }
         if let Some(reason) = &job.priority {
             say!(

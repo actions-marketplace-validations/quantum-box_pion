@@ -441,12 +441,14 @@ below checks that an empty dialog or any missing review script causes test failu
 cargo test --locked --test checks space_offers_the_design_review
 dialog_line=$(grep -n 'include_bytes!("space/insights.html")' src/space.rs | cut -d: -f1)
 map_line=$(grep -n 'include_bytes!.*"/map.js"' src/space.rs | cut -d: -f1)
+workbench_line=$(grep -n 'include_bytes!.*"/workbench.js"' src/space.rs | cut -d: -f1)
 review_line=$(grep -n 'include_bytes!.*"/insights.js"' src/space.rs | cut -d: -f1)
 script_line=$(grep -n 'include_bytes!.*"/quality.js"' src/space.rs | cut -d: -f1)
 design_line=$(grep -n 'include_bytes!.*"/design.js"' src/space.rs | cut -d: -f1)
 similarity_line=$(grep -n 'include_bytes!.*"/similarity.js"' src/space.rs | cut -d: -f1)
 pion_from_checkout mutate --include-untracked --execute --timeout 900 \
   --deny-survivors "src/space.rs:$dialog_line" "src/space.rs:$map_line" \
+  "src/space.rs:$workbench_line" \
   "src/space.rs:$review_line" "src/space.rs:$script_line" \
   "src/space.rs:$design_line" "src/space.rs:$similarity_line"
 ```

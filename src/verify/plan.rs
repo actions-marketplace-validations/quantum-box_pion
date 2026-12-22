@@ -1,11 +1,12 @@
 use super::{
+    job::{Job, Kind},
     priority::{self, Priority},
-    targets,
+    targets, timing,
 };
 use crate::cli::Failure;
 use camino::{Utf8Path, Utf8PathBuf};
 use clap::ValueEnum;
-use pion::{ChangeSet, PackageName, ReferenceGraph, Selection, TestPlan, WorkspaceGraph, git};
+use pion::{ChangeSet, PackageName, ReferenceGraph, TestPlan, WorkspaceGraph, git};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +33,12 @@ pub struct Options {
     /// Order selected test jobs by shared references with changed definitions. Requires --refs or --scip
     #[arg(long)]
     prioritize_similar: bool,
+    /// Prior nextest JUnit report for ordering test jobs by cost and observed failures. Repeatable.
+    #[arg(long, value_name = "JUNIT")]
+    timings: Vec<Utf8PathBuf>,
+    /// Run only the first N measured, individually traced test names. Keep the full schedule deferred.
+    #[arg(long, requires="timings", conflicts_with_all=["stages","audit_full"], value_parser=clap::value_parser!(u32).range(1..))]
+    first: Option<u32>,
     /// Limit this run to named stages (repeatable or comma-separated). Other jobs stay visible as deferred.
     #[arg(long = "stage", value_enum, value_delimiter = ',')]
     stages: Vec<Stage>,
@@ -73,100 +80,6 @@ impl Options {
 pub(super) enum Format {
     Text,
     Json,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Kind {
-    Test,
-    Check,
-    Clippy,
-    Scenario,
-    Verification,
-    Audit,
-}
-
-#[derive(Debug, Serialize, Clone)]
-pub(super) struct Job {
-    pub(super) kind: Kind,
-    pub(super) program: Option<Utf8PathBuf>,
-    pub(super) arguments: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) expected: Vec<String>,
-    /// Expected observations in known executables, including after a retry.
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    pub(super) witnesses: BTreeSet<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) priority: Option<Priority>,
-}
-
-impl Job {
-    fn select(&mut self, names: Vec<String>) {
-        self.arguments.extend(["--".into(), "--exact".into()]);
-        self.arguments.extend(names.iter().cloned());
-        self.expected = names;
-    }
-
-    fn cargo(
-        kind: Kind,
-        manifest: &Utf8Path,
-        packages: impl IntoIterator<Item = PackageName>,
-        features: &[String],
-    ) -> Self {
-        let task = match kind {
-            Kind::Check => "check",
-            Kind::Clippy => "clippy",
-            _ => "test",
-        };
-        let mut args = vec![
-            task.to_owned(),
-            "--manifest-path".to_owned(),
-            manifest.to_string(),
-            "--locked".into(),
-            "--color".into(),
-            "never".into(),
-        ];
-        if matches!(kind, Kind::Check | Kind::Clippy) {
-            args.push("--all-targets".into());
-        } else {
-            args.push("--no-fail-fast".into());
-        }
-        for name in packages {
-            args.extend(["--package".into(), name.to_string()]);
-        }
-        if !features.is_empty() {
-            args.extend(["--features".into(), features.join(",")]);
-        }
-        if kind == Kind::Clippy {
-            args.extend(["--".into(), "-D".into(), "warnings".into()]);
-        }
-        Self {
-            kind,
-            program: Some("cargo".into()),
-            arguments: args,
-            expected: vec![],
-            witnesses: BTreeSet::new(),
-            priority: None,
-        }
-    }
-
-    pub(super) fn display(&self) -> String {
-        let mut fields = vec![self.program.as_deref().map_or("<runner>", |p| p.as_str())];
-        fields.extend(self.arguments.iter().map(String::as_str));
-        fields
-            .into_iter()
-            .map(|a| {
-                if a.chars()
-                    .all(|c| c.is_alphanumeric() || "-_/.:=,".contains(c))
-                {
-                    a.to_string()
-                } else {
-                    format!("{a:?}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
 }
 
 #[derive(Serialize)]
@@ -211,25 +124,26 @@ impl Schedule {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        if options.prioritize_similar && symbols.is_none() {
-            return Err("--prioritize-similar requires --scip or --refs".into());
-        }
+        let targets = targets::Targets::resolve(graph, symbols, &plan, options.first.is_some());
         let mut jobs = cargo_jobs(
             &manifest,
-            graph,
+            &targets,
             symbols,
             &plan,
             &build_packages,
             &features,
             options,
         );
+        if !workspace_fallback && build_packages.len() == 1 {
+            focus_build(&mut jobs, &build);
+        }
         add_external(&mut jobs, &plan, options);
         if options.audit_full {
             let mut audit = Job::cargo(Kind::Audit, &manifest, [], &features);
             audit.arguments.push("--workspace".into());
             jobs.push(audit);
         }
-        let (jobs, deferred) = jobs.into_iter().partition(|j| options.requested(j));
+        let (jobs, deferred) = schedule_stages(jobs, &manifest, &targets, symbols, &plan, options)?;
         Ok(Self {
             root,
             changes,
@@ -242,9 +156,49 @@ impl Schedule {
     }
 }
 
+// Only restrict check and Clippy when the pre-narrowing plan establishes
+// that the integration executables cover every changed input.
+fn focus_build(jobs: &mut [Job], build: &TestPlan) {
+    let targets = build.integration_arguments();
+    if targets.is_empty() {
+        return;
+    }
+    for job in jobs
+        .iter_mut()
+        .filter(|j| matches!(j.kind, Kind::Check | Kind::Clippy))
+    {
+        if let Some(i) = job.arguments.iter().position(|arg| arg == "--all-targets") {
+            job.arguments.splice(i..=i, targets.iter().cloned());
+        }
+    }
+}
+
+fn schedule_stages(
+    mut jobs: Vec<Job>,
+    manifest: &Utf8Path,
+    targets: &targets::Targets,
+    symbols: Option<&ReferenceGraph>,
+    plan: &TestPlan,
+    options: &Options,
+) -> Result<(Vec<Job>, Vec<Job>), Failure> {
+    if options.prioritize_similar && symbols.is_none() {
+        return Err("--prioritize-similar requires --scip or --refs".into());
+    }
+    let history = timing::History::read(&options.timings)?;
+    history.order(&mut jobs);
+    if let Some(n) = options.first {
+        let quick = first_jobs(
+            manifest, targets, symbols, plan, &history, n as usize, options,
+        )?;
+        Ok((quick, jobs))
+    } else {
+        Ok(jobs.into_iter().partition(|j| options.requested(j)))
+    }
+}
+
 fn cargo_jobs(
     manifest: &Utf8Path,
-    graph: &WorkspaceGraph,
+    targets: &targets::Targets,
     symbols: Option<&ReferenceGraph>,
     plan: &TestPlan,
     build_packages: &BTreeSet<PackageName>,
@@ -265,7 +219,7 @@ fn cargo_jobs(
         all.arguments.push("--workspace".into());
         jobs.push(all);
     } else {
-        jobs.extend(test_jobs(manifest, graph, symbols, plan, options));
+        jobs.extend(test_jobs(manifest, targets, symbols, plan, options));
     }
     if !build_packages.is_empty() {
         jobs.push(Job::cargo(
@@ -287,6 +241,7 @@ fn add_external(jobs: &mut Vec<Job>, plan: &TestPlan, options: &Options) {
             expected: vec![],
             witnesses: BTreeSet::new(),
             priority: None,
+            timing: None,
         });
     }
     for (id, decision) in &plan.checks {
@@ -298,6 +253,7 @@ fn add_external(jobs: &mut Vec<Job>, plan: &TestPlan, options: &Options) {
                 expected: vec![],
                 witnesses: BTreeSet::new(),
                 priority: None,
+                timing: None,
             });
         }
     }
@@ -305,7 +261,7 @@ fn add_external(jobs: &mut Vec<Job>, plan: &TestPlan, options: &Options) {
 
 fn test_jobs(
     manifest: &Utf8Path,
-    graph: &WorkspaceGraph,
+    targets: &targets::Targets,
     symbols: Option<&ReferenceGraph>,
     plan: &TestPlan,
     options: &Options,
@@ -313,40 +269,33 @@ fn test_jobs(
     let mut narrow = vec![];
     let mut libraries = Libraries::default();
     let mut all = BTreeMap::new();
-    let targets = if plan
-        .crates
-        .values()
-        .any(|c| matches!(c.selection, Selection::Tests(_)))
-    {
-        targets::resolve(graph, symbols)
-    } else {
-        BTreeMap::new()
-    };
     let priorities = symbols
         .filter(|_| options.prioritize_similar)
         .map(|graph| priority::rank(graph, plan))
         .unwrap_or_default();
     for (name, c) in &plan.crates {
-        let Selection::Tests(tests) = &c.selection else {
+        let Some(mut tests) = c.selection.names().cloned() else {
             all.insert(name.clone(), c.clone());
             continue;
         };
-        let filters = targets::filters(&targets, name, tests);
+        let features: Vec<_> = c.features.iter().map(|f| format!("{name}/{f}")).collect();
+        for target in c.selection.integration() {
+            let mut job = Job::cargo(Kind::Test, manifest, [name.clone()], &features);
+            job.arguments.extend(["--test".into(), target.to_owned()]);
+            job.witnesses = targets.included_in(name, target, &mut tests);
+            narrow.push(job);
+        }
+        if tests.is_empty() {
+            continue;
+        }
+        let filters = targets.filters(name, &tests);
         let names: Vec<String> = tests.iter().map(ToString::to_string).collect();
         if !options.fail_fast && c.features.is_empty() && libraries.add(name, &filters, &names) {
             libraries.priority =
                 Priority::strongest(libraries.priority.take(), priorities.get(name));
             continue;
         }
-        let mut job = Job::cargo(
-            Kind::Test,
-            manifest,
-            [name.clone()],
-            &c.features
-                .iter()
-                .map(|f| format!("{name}/{f}"))
-                .collect::<Vec<_>>(),
-        );
+        let mut job = Job::cargo(Kind::Test, manifest, [name.clone()], &features);
         job.priority = priorities.get(name).cloned();
         job.witnesses = filters.witnesses;
         job.arguments.extend(filters.flags);
@@ -408,4 +357,77 @@ impl Libraries {
         job.select(self.names.into_iter().collect());
         Some(job)
     }
+}
+
+// A quick pass is always partial. Build new probes from names in this plan,
+// never from the contents of a JUnit file. Leave the complete schedule intact.
+fn first_jobs(
+    manifest: &Utf8Path,
+    targets: &targets::Targets,
+    symbols: Option<&ReferenceGraph>,
+    plan: &TestPlan,
+    history: &timing::History,
+    limit: usize,
+    options: &Options,
+) -> Result<Vec<Job>, Failure> {
+    let mut priorities = symbols
+        .filter(|_| options.prioritize_similar)
+        .map(|g| priority::scores(g, plan, true))
+        .unwrap_or_default();
+    let mut probes = Vec::new();
+    for (package, scope) in &plan.crates {
+        let names = scope.selection.names().unwrap_or(&scope.traced_tests);
+        let features: Vec<_> = scope
+            .features
+            .iter()
+            .map(|f| format!("{package}/{f}"))
+            .collect();
+        for test in names {
+            let key = (package.clone(), test.clone());
+            let priority = priorities.remove(&key);
+            let filter = targets.probe(package, test, history);
+            let mut job = Job::cargo(Kind::Test, manifest, [package.clone()], &features);
+            job.arguments.extend(filter.flags);
+            job.witnesses = filter.witnesses;
+            job.priority = priority;
+            job.select(vec![test.to_string()]);
+            probes.push(job);
+        }
+    }
+    probes.sort_by(|a, b| Priority::compare(&b.priority, &a.priority));
+    history.order(&mut probes);
+    probes.retain(|job| job.timing.is_some());
+    if probes.is_empty() {
+        return Err(
+            "no measured individual tests in this plan; use --stage test for the selected scope"
+                .into(),
+        );
+    }
+    probes.truncate(limit);
+    if options.fail_fast {
+        return Ok(probes);
+    }
+    Ok(batch(probes, history))
+}
+
+// One Cargo startup per consecutive group of compatible exact filters.
+fn batch(probes: Vec<Job>, history: &timing::History) -> Vec<Job> {
+    let mut batched: Vec<Job> = Vec::new();
+    for job in probes {
+        let prefix = |j: &Job| j.arguments.len() - j.expected.len();
+        if let Some(last) = batched.last_mut()
+            && last.arguments[..prefix(last)] == job.arguments[..prefix(&job)]
+        {
+            last.arguments.extend(job.expected.iter().cloned());
+            last.expected.extend(job.expected);
+            last.witnesses.extend(job.witnesses);
+            last.priority = Priority::strongest(last.priority.take(), job.priority.as_ref());
+        } else {
+            batched.push(job);
+        }
+    }
+    for job in &mut batched {
+        job.timing = history.estimate(job);
+    }
+    batched
 }

@@ -52,23 +52,21 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
 </dialog>
 <style>
 #insights {
-  --line: #30445c;
-  --dim: #acbfd6;
+  --line: var(--border);
+  --dim: var(--muted);
   --mint: #80e5c1;
   --amber: #ffc481;
-  color: #edf4ff;
+  color: #d7dde5;
   width: min(1090px, 96vw);
   max-width: none;
   max-height: 94dvh;
   padding: 0;
-  border: 1px solid #445f7b;
-  border-radius: 14px;
-  background: #101b2a;
+  border: 1px solid #454d58;
+  border-radius: 5px;
+  background: var(--surface);
   box-shadow: 0 24px 90px #0009;
   overflow: auto;
 }
-/* Shown as the review tab in the editor area, not as a modal. */
-#insights:not(:modal) { position: fixed; z-index: 25; top: var(--tabs); left: var(--editor-left); right: 0; bottom: calc(var(--panel) + var(--status)); width: auto; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 #insights::backdrop { background: #030a14ab; backdrop-filter: blur(4px); }
 #insights button { transition: background-color .12s, border-color .12s; }
 #insights button:active { background: #2f5278; }
@@ -95,7 +93,7 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
   gap: 2px 0;
   padding: 4px 12px;
   border-block: 1px solid var(--line);
-  background: #0c1725;
+  background: var(--editor);
 }
 #insights nav button {
   font-size: .88rem;
@@ -107,7 +105,7 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
   padding: 7px 0;
   font-weight: 550;
 }
-#insights nav button:is(:hover,[aria-pressed=true]) { color: #e7f3ff; border-color: #88c5ff; background: #1b3047; }
+#insights nav button:is(:hover,[aria-pressed=true]) { color: #e7f3ff; border-color: #88c5ff; background: #293442; }
 #insights nav span { margin-left: 7px; font: .88rem var(--mono); color: var(--accent); }
 #insights .review-tools { padding-block: 12px; flex-wrap: wrap; }
 #insights-query { flex: 1 1 180px; }
@@ -123,24 +121,24 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-color: #415670 #111d2e;
+  scrollbar-color: #454b55 var(--surface);
 }
 #insights .review-index { border-right: 1px solid var(--line); }
-#insights-count { position: sticky; top: 0; z-index: 1; background: #18283b; padding: 8px 20px; }
+#insights-count { position: sticky; top: 0; z-index: 1; background: var(--field); padding: 8px 20px; }
 #insights .review-row {
   display: grid;
   width: 100%;
   text-align: left;
   gap: 4px;
   background: none;
-  padding: 12px 18px;
+  padding: 9px 16px;
   border-radius: 0;
   border: 0;
   border-left: 3px solid transparent;
-  border-bottom: 1px solid #29394f;
+  border-bottom: 1px solid var(--border);
 }
-#insights .review-row:hover, #insights .review-link:hover { background: #1b3047; }
-#insights .review-row[aria-current=true] { background: #203b58; border-left-color: #94cdff; }
+#insights .review-row:hover, #insights .review-link:hover { background: #293442; }
+#insights .review-row[aria-current=true] { background: var(--selection); border-left-color: #94cdff; }
 #insights .review-row:focus-visible { outline-offset: -3px; }
 #insights .review-row strong { font: 550 .98rem/1.4 var(--mono); overflow-wrap: anywhere; }
 #insights .review-row small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
@@ -148,12 +146,12 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
 #insights meter::-webkit-meter-bar { background: #2c3f57; border: 0; }
 #insights meter::-webkit-meter-optimum-value { background: #82b9ee; }
 #insights .review-more { width: calc(100% - 32px); margin: 12px 16px; }
-#insights-detail { background: #0d1725; padding: 20px 24px; overflow-wrap: anywhere; }
+#insights-detail { background: var(--editor); padding: 20px 24px; overflow-wrap: anywhere; }
 #insights-detail > * + * { margin-top: 12px; }
 #insights-detail :is(h3,code), #insights-start pre { font-family: var(--mono); }
 #insights-detail h3 { font-size: 1.13rem; line-height: 1.45; }
 #insights-detail h4 { font-size: .95rem; margin: 20px 0 8px; color: #c4daf0; }
-#insights-detail p { color: #bfd0e3; }
+#insights-detail p { color: #c4ccd7; }
 #insights .review-link {
   color: var(--accent);
   border: 0;
@@ -177,7 +175,7 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
 #insights .review-path li:last-child::after { background: var(--mint); border-color: var(--mint); }
 #insights .review-path code { display: inline-block; padding-top: 3px; margin-right: 14px; font-size: .94rem; }
 #insights .review-code, #insights-start pre {
-  border: 1px solid var(--line); background: #09121e;
+  border: 1px solid var(--line); background: #13171c;
   padding: 8px 12px; border-radius: 6px; margin: 6px 0 0;
   white-space: pre-wrap; overflow-wrap: anywhere; color: #d9eaff;
 }
@@ -188,7 +186,7 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
 #insights .review-relation > button { justify-self: start; }
 #insights .review-relation > button:last-of-type { font-size: .82rem; padding: 4px 9px; }
 #insights .review-relation .review-edge { grid-column: 1 / -1; background: #152236; margin: 0 0 7px; padding: 10px; border: 0; }
-#insights .review-trial { padding: 12px 14px; border: 1px solid #3d5c78; border-radius: 8px; background: #122338; }
+#insights .review-trial { padding: 12px 14px; border: 1px solid #3d5c78; border-radius: 8px; background: #202a35; }
 #insights .review-trial summary { color: var(--accent); font-weight: 550; }
 #insights .review-trial p { margin-block: 9px; }
 #insights .review-trial label { margin-block: 10px; }
@@ -233,7 +231,7 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
   }
   #insights .period-stack button { min-height: 44px; }
   #insights .period-stack button:is(:hover,:focus-visible) { background: #284261; }
-  #insights .period-stack .period-center { color: var(--accent); border-color: currentColor; background: #203b58; }
+  #insights .period-stack .period-center { color: var(--accent); border-color: currentColor; background: var(--selection); }
   #insights .period-stack .review-ok { color: var(--mint); border-color: currentColor; }
   #insights .period-stack .review-warning { color: var(--amber); border: 1px dashed currentColor; }
 }
@@ -315,7 +313,7 @@ cargo pion space --scip target/pion/index.scip --history 100</pre>
   #insights header button { min-width: 44px; }
   #insights .review-tools :is(select, input[type=search]), #insights .review-actions button { min-height: 44px; }
   #insights nav button { white-space: nowrap; }
-  #insights header { position: sticky; top: 0; z-index: 2; background: #101b2a; }
+  #insights header { position: sticky; top: 0; z-index: 2; background: var(--surface); }
   #insights .review-row { padding: 10px 12px; }
   #insights .near-choice { scroll-margin-block-start: 105px; }
   #insights .near-matrix { grid-template-columns: repeat(3,minmax(0,1fr)); }

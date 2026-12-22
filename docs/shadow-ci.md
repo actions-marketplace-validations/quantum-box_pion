@@ -2,9 +2,18 @@
 
 The `shadow-selection` job measures Pion on this repository's pull requests.
 The existing `check` job still runs the full suite with `cargo test`. The shadow
-job runs nextest against the same checkout twice, once for the full workspace
-and once with Pion's package list and test filter. It checks the plan against
-the full JUnit report even when the full run finds test failures.
+job runs nextest for the workspace and checks the plan against the full JUnit
+report, including when tests fail. A second run normally measures the selected
+scope. The script compares the package, executable, name and multiplicity of
+the observed cases with those expected from the plan.
+
+CI passes `--skip-identical`. It omits the second run only after a successful
+full run when all observed cases match, every workspace package has selection
+`all`, the nextest filter matches that exact package set and no input is
+uncovered. In this case `measurements.json` records
+`selected_run: "identical_scope"`. The second duration, outcomes, failures
+and savings are null. There is no `selected.xml`. Leave the flag off for
+independent measurements even when the scopes match.
 
 The job summary reports tests observed, failures missed, and elapsed seconds.
 Each nextest run uses a separate, empty target directory. The elapsed time

@@ -1,7 +1,8 @@
 //! Opt-in reuse for trusted, repeatable jobs. Hash the complete Git-visible
 //! checkout, not just the files selected by the planner. Ignored inputs and
 //! services must be identified by the caller's explicit context.
-use super::plan::{Job, Kind, Options, Schedule};
+use super::job::{Job, Kind};
+use super::plan::{Options, Schedule};
 use crate::cli::Failure;
 use crate::reuse::{State, version};
 use serde::{Deserialize, Serialize};
@@ -49,9 +50,10 @@ impl Cache {
         let mut hash = Sha256::new();
         // Ordering evidence does not change the command or its obligations.
         let identity;
-        let command = if job.priority.is_some() {
+        let command = if job.priority.is_some() || job.timing.is_some() {
             identity = Job {
                 priority: None,
+                timing: None,
                 ..job.clone()
             };
             &identity

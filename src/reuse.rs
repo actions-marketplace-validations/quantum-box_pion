@@ -10,6 +10,7 @@ use std::process::Command;
 
 pub struct State {
     pub dir: Utf8PathBuf,
+    pub namespace: String,
     root: Utf8PathBuf,
     initial: String,
 }
@@ -69,6 +70,8 @@ fn identity(context: &str) -> Result<Sha256, Failure> {
         "RUSTDOCFLAGS",
         "RUST_TEST_THREADS",
         "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET_DIR",
+        "CARGO_BUILD_BUILD_DIR",
         "CARGO_HOME",
         "RUSTUP_HOME",
     ] {
@@ -96,29 +99,36 @@ pub fn version(hash: &mut Sha256, program: &str, args: &[&str]) -> Result<(), Fa
     Ok(())
 }
 
+fn trusted_directory(root: &Utf8Path, dir: &Utf8Path) -> Result<Utf8PathBuf, Failure> {
+    fs::create_dir_all(dir)?;
+    let dir = dir.canonicalize_utf8()?;
+    if let Ok(path) = dir.strip_prefix(root) {
+        let status = Command::new("git")
+            .current_dir(root)
+            .args(["check-ignore", "-q", "--"])
+            .arg(path)
+            .status()?;
+        if path.as_str().is_empty() || !status.success() {
+            return Err(
+                "choose a trusted reuse directory outside the repository or ignored by Git".into(),
+            );
+        }
+    }
+
+    Ok(dir)
+}
+
 impl State {
     pub fn new(root: &Utf8Path, dir: &Utf8Path, context: &str) -> Result<Self, Failure> {
-        fs::create_dir_all(dir)?;
-        let dir = dir.canonicalize_utf8()?;
-        if let Ok(path) = dir.strip_prefix(root) {
-            let status = Command::new("git")
-                .current_dir(root)
-                .args(["check-ignore", "-q", "--"])
-                .arg(path)
-                .status()?;
-            if path.as_str().is_empty() || !status.success() {
-                return Err(
-                    "choose a trusted reuse directory outside the repository or ignored by Git"
-                        .into(),
-                );
-            }
-        }
-
+        let dir = trusted_directory(root, dir)?;
         let initial = inputs(root)?;
         let mut hash = identity(context)?;
+        serde_json::to_writer(&mut hash, &root)?;
+        let namespace = format!("{:x}", hash.clone().finalize());
         hash.update(initial.as_bytes());
         Ok(Self {
             dir: dir.join(format!("{:x}", hash.finalize())),
+            namespace,
             root: root.to_owned(),
             initial,
         })
@@ -134,13 +144,17 @@ impl State {
     }
 
     pub fn write(&self, name: &str, bytes: &[u8]) -> Result<(), Failure> {
-        fs::create_dir_all(&self.dir)?;
-        let target = self.dir.join(name);
-        let tmp = self.dir.join(format!("{name}.{}.tmp", std::process::id()));
-        let mut f = fs::File::create_new(&tmp)?;
-        f.write_all(bytes)?;
-        drop(f);
-        fs::rename(tmp, target)?;
-        Ok(())
+        atomic_write(&self.dir, name, bytes)
     }
+}
+
+pub(crate) fn atomic_write(dir: &Utf8Path, name: &str, bytes: &[u8]) -> Result<(), Failure> {
+    fs::create_dir_all(dir)?;
+    let target = dir.join(name);
+    let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
+    let mut f = fs::File::create_new(&tmp)?;
+    f.write_all(bytes)?;
+    drop(f);
+    fs::rename(tmp, target)?;
+    Ok(())
 }

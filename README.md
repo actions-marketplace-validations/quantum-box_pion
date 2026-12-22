@@ -112,11 +112,13 @@ to suggest responsibilities or to test a refactoring in a temporary copy.
 | Scope | How pion selects it |
 | --- | --- |
 | **Crates** | Follows Cargo dependencies from changed files and dependency updates. |
+| **Test targets** | Selects the affected Cargo integration test when its root is independent. [Declared inputs](docs/verify.md#choose-test-targets) can also map assets to specific tests. |
 | **Tests** | Traces references from a changed definition back to the tests that reach it. Use SCIP or references captured during compilation with `pion-rustc`. |
 | **API scenarios** | Maps requests to handlers and follows the same reference graph. |
 
-When pion cannot narrow an affected crate to individual tests, it selects the
-whole crate and explains why. Plans can feed [nextest](https://nexte.st), plain
+When Pion cannot resolve the affected scope, it selects the whole crate and
+explains why. You can [run a few measured tests first](docs/verify.md#run-a-few-tests-first)
+and keep the complete schedule visible. Plans can feed [nextest](https://nexte.st), plain
 `cargo test`, GitHub Actions matrices, or your own scripts through JSON.
 [See the output formats](docs/usage.md#output-formats).
 

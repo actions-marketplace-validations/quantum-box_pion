@@ -31,6 +31,7 @@ mod policy;
 mod priorities;
 mod process;
 mod quality;
+mod relocation;
 mod reuse;
 mod review;
 mod selection;
@@ -171,6 +172,9 @@ struct IndexArgs {
     /// Opaque identity of ignored or generated inputs and configuration
     #[arg(long, requires = "reuse_dir", value_name = "ID")]
     context: Option<String>,
+    /// Refresh a cached SCIP index for verified line moves and simple scalar edits
+    #[arg(long, requires = "reuse_dir")]
+    incremental: bool,
     /// Where to write the index
     #[arg(long, default_value = "target/pion/index.scip")]
     output: Utf8PathBuf,
@@ -394,6 +398,7 @@ fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         .args(["nextest", "run", "--manifest-path"])
         .arg(&args.selecting.manifest_path)
         .args(packages)
+        .args(plan.integration_arguments())
         .args(features)
         .args(["-E", &filterset])
         .args(&args.nextest_args)
@@ -411,12 +416,10 @@ fn index(args: &IndexArgs) -> Result<ExitCode, Failure> {
     let log_path = Utf8PathBuf::from(format!("{}.log", args.output));
     let started = Instant::now();
     let reuse = args.reuse_dir.as_deref().zip(args.context.as_deref());
-    let reused = indexing::prepare(workspace, &args.output, &log_path, reuse)?;
+    let outcome = indexing::prepare(workspace, &args.output, &log_path, reuse, args.incremental)?;
     let diagnostics = std::fs::read(&log_path)?;
     let log = String::from_utf8_lossy(&diagnostics);
-    if reused {
-        say!("Reused matching index and diagnostic log.");
-    }
+    print_index_status(outcome);
     let size = std::fs::metadata(&args.output)?.len();
     say!(
         "{} ({} MB, {} s)",
@@ -432,6 +435,16 @@ fn index(args: &IndexArgs) -> Result<ExitCode, Failure> {
         say!("  {count:>6}  {kind}{}", diagnostic_note(&kind));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn print_index_status(outcome: indexing::Outcome) {
+    match outcome {
+        indexing::Outcome::Reused => say!("Reused matching index and diagnostic log."),
+        indexing::Outcome::Updated(n) => say!(
+            "Incrementally updated {n} SCIP documents. Diagnostics are from the last full index."
+        ),
+        indexing::Outcome::Generated => {}
+    }
 }
 
 const OMITTED_DEFINITION: &str = "Bug: definition";
@@ -500,7 +513,7 @@ fn audit_plan(args: &AuditArgs) -> Result<ExitCode, Failure> {
                 report.missed.len()
             );
             for miss in &report.missed {
-                say!("  {} {}", miss.package, miss.test);
+                say!("  {} {}", miss.executable(), miss.test);
             }
         }
         AuditFormat::Json => say!("{}", serde_json::to_string_pretty(&report)?),
@@ -640,7 +653,7 @@ fn impact(args: &ImpactArgs) -> Result<ExitCode, Failure> {
             .values()
             .map(|plan| match &plan.selection {
                 Selection::All => 0,
-                Selection::Tests(tests) => tests.len(),
+                Selection::Tests(tests) | Selection::Targets { tests, .. } => tests.len(),
             })
             .sum();
         let definition = symbols
@@ -747,13 +760,31 @@ fn select_checks(
     Ok(())
 }
 
-fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
-    let changed = changed_files.map_or(String::new(), |count| format!("{count} changed file(s), "));
-    say!(
-        "{changed}{} crate(s) and {} scenario(s) to test",
-        plan.crates.len(),
-        plan.scenarios.len()
-    );
+fn print_evidence(plan: &TestPlan) {
+    if let Some(trace) = &plan.trace {
+        say!(
+            "  Runtime trace from {} tests, {} matched probes, {} excluded, {} stale files",
+            trace.baseline_tests,
+            trace.matched_probes,
+            trace.excluded_probes,
+            trace.stale_files.len()
+        );
+    }
+    for (path, locations) in &plan.scopes {
+        for (line, scope) in locations {
+            say!(
+                "  {:?} at {path}:{line} reaches {} definition(s)",
+                scope.kind,
+                scope.definitions.len()
+            );
+        }
+    }
+    for path in &plan.documentation {
+        say!("  Documentation outside Rust scope: {path}");
+    }
+}
+
+fn print_crates(plan: &TestPlan) {
     for (package, crate_plan) in &plan.crates {
         let features = if crate_plan.features.is_empty() {
             String::new()
@@ -763,8 +794,11 @@ fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
         };
         match &crate_plan.selection {
             Selection::All => say!("\n{package} (all tests{features})"),
-            Selection::Tests(tests) => {
-                say!("\n{package} ({} test(s){features})", tests.len());
+            Selection::Tests(tests) | Selection::Targets { tests, .. } => {
+                say!("\n{package} ({} named test(s){features})", tests.len());
+                for target in crate_plan.selection.integration() {
+                    say!("  integration target: {target}");
+                }
                 for test in tests {
                     say!("  test: {test}");
                 }
@@ -774,6 +808,17 @@ fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
             say!("  {}", describe(reason));
         }
     }
+}
+
+fn print_text(changed_files: Option<usize>, plan: &TestPlan) {
+    let changed = changed_files.map_or(String::new(), |count| format!("{count} changed file(s), "));
+    say!(
+        "{changed}{} crate(s) and {} scenario(s) to test",
+        plan.crates.len(),
+        plan.scenarios.len()
+    );
+    print_evidence(plan);
+    print_crates(plan);
     for (scenario, reasons) in &plan.scenarios {
         say!("\n{scenario}");
         for reason in reasons {

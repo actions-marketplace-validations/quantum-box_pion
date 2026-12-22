@@ -43,6 +43,7 @@ inputs = [
   { kind = "implementation", path = "src/checks.rs", symbol = "cargo-pion::checks::Manifest::select()" },
   { kind = "implementation", path = "src/git.rs" },
   { kind = "implementation", path = "src/selection.rs" },
+  { kind = "implementation", path = "src/selection" },
   { kind = "implementation", path = "src/main.rs", symbol = "cargo-pion::select_checks()" },
   { kind = "specification", path = "docs/usage.md" },
   { kind = "build", path = "tests/checks.rs" },
@@ -77,16 +78,28 @@ id = "focused-verification"
 invariant = "対象テストの実行を確認し、全件照合で見つかった失敗を報告する。未実行の外部検証を合格扱いしない。"
 inputs = [
   { kind = "implementation", path = "src/selection.rs" },
+  { kind = "implementation", path = "src/selection" },
   { kind = "implementation", path = "src/similarity/sparse.rs" },
   { kind = "implementation", path = "src/verify.rs" },
   { kind = "implementation", path = "src/verify" },
   { kind = "implementation", path = "src/audit.rs" },
   { kind = "implementation", path = "src/reuse.rs" },
   { kind = "implementation", path = "src/indexing.rs" },
+  { kind = "implementation", path = "src/indexing" },
+  { kind = "implementation", path = "src/relocation.rs" },
+  { kind = "implementation", path = "src/scip.rs" },
+  { kind = "implementation", path = "src/scip" },
+  { kind = "implementation", path = "src/plan.rs" },
+  { kind = "implementation", path = "src/workspace.rs" },
+  { kind = "implementation", path = "src/trace.rs" },
   { kind = "implementation", path = "src/process.rs" },
   { kind = "specification", path = "docs/verify.md" },
   { kind = "build", path = "scripts/pion-feedback.py" },
   { kind = "build", path = "tests/verify.rs" },
+  { kind = "build", path = "tests/focus.rs" },
+  { kind = "build", path = "scripts/pion-shadow.py" },
+  { kind = "build", path = "scripts/test_pion_shadow.py" },
+  { kind = "build", path = "Cargo.toml" },
 ]
 
 [[checks]]

@@ -17,38 +17,29 @@
     return el;
   }
   try {
-    // The quality view opens first, laid out as an editor window; the map
-    // and the review are editor tabs beside the files.
-    require(document.querySelector("#wb-tree .wb-dir[aria-expanded=true]"), "Folders of the open file not expanded");
-    const file = visible("#wb-tree .wb-file");
-    file.click();
-    const path = file.dataset.path!;
-    require(visible("#wb-crumbs").dataset.path === path, "Wrong file in the editor");
-    const opened = visible("#tabs [data-mode=file][aria-selected=true]");
-    require(opened.dataset.path === path && opened.classList.contains("tab-preview"), "File not opened in a preview tab");
-    require(visible("#wb-summary").innerText.includes("分岐の合計"), "Missing file figures");
-    require(visible("#wb-code").innerText.includes("分岐 "), "Missing function figures");
-    require(document.querySelector("#wb-code .wb-kw"), "Missing syntax highlighting");
-    require(visible("#wb-status").innerText.includes("ファイルを判定"), "Missing thresholds");
-    visible("#toggle-explorer").click();
-    require(!document.querySelector("#wb-tree")!.getClientRects().length, "Explorer did not hide");
-    visible("#toggle-explorer").click();
-    visible("#tabs [data-mode=structure]").click();
-    require(document.querySelector(".wb-editor[hidden]"), "File still covers the map");
-    require(document.querySelector("#tabs [data-mode=structure][aria-selected=true]"), "Map tab not selected");
-    require(visible("#wb-problems").childElementCount, "Problems left with the file");
-    visible("#tabs [data-mode=review]").click();
-    require(document.querySelector("#tabs [data-mode=review][aria-selected=true]") &&
-      !document.querySelector("#insights:modal"), "Review is not a tab");
-    opened.click();
-    require(document.querySelector("#tabs [data-mode=file][aria-selected=true]") === opened &&
-      !document.querySelector("#insights[open]"), "File tab did not come back");
-    visible("#tabs [data-mode=file][aria-selected=true] .tab-close").click();
-    require(!document.querySelector("#tabs [data-mode=file]") &&
-      document.querySelector("#tabs [aria-selected=true]"), "Closing the tab left nothing selected");
-    visible("#tabs [data-mode=structure]").click();
-    require(!document.querySelector("#insights[open]"), "Review still open on the map tab");
+    visible("#browse-graph[aria-pressed=true]");
+    visible("canvas");
+    require(!document.querySelector("#crate-filters, #scene-controls"), "Unexpected controls over the map");
+    const settings = document.querySelector<HTMLDetailsElement>("#explorer-panel #graph-settings");
+    require(settings && !settings.open && !settings.querySelector("select")?.getClientRects().length,
+      "Graph settings must start collapsed in the explorer");
+    require(settings.querySelector<HTMLSelectElement>("#structure-view")?.value === "changes",
+      "Review did not open on the change");
+    const problems = visible("#toggle-problems");
+    require(problems.getAttribute("aria-expanded") === "false", "Problems covered the map on startup");
+    problems.click();
+    require(visible("#wb-problems").childElementCount, "Missing problems");
+    require(visible("#problem-stats").innerText.includes("ファイルを判定"), "Missing thresholds");
+    const finding = document.querySelector<HTMLButtonElement>("#wb-problems .wb-problem:not(:disabled)");
+    if (finding) {
+      finding.click();
+      require(visible("#source-path").innerText === finding.dataset.path, "Problem opened the wrong source");
+      visible("#browse-graph").click();
+    }
+    visible("#close-problems").click();
+    require(!document.querySelector("#problems-panel")?.getClientRects().length, "Problems stayed open");
     visible("#browse-insights").click();
+    visible("#insights:modal");
     const modal = visible("#insights[open]").getBoundingClientRect();
     require(modal.width > 0 &&
       modal.height > 0 &&
@@ -208,28 +199,81 @@
     visible("#insights form button").click();
     require(!document.querySelector("#insights[open]"), "Failed to close");
     // Exercise both local graph modes and the path back to the workspace.
-    visible("#source-tools summary").click();
     visible("#source-file-dependencies").click();
     visible("#graph-source").click();
     require(visible("#source-file", HTMLSelectElement).value === "src/token.rs", "Wrong graph source");
     visible("#source-line-1.active");
     visible("#open-code-graph").click();
     visible("#code-back").click();
+    const explorer = visible("#toggle-explorer");
+    const explorerClosed = () => explorer.getAttribute("aria-expanded") === "false";
+    if (explorerClosed()) explorer.click();
+    visible("#graph-settings summary").click();
     const structure = visible("#structure-view", HTMLSelectElement);
     structure.value = "changes";
     structure.dispatchEvent(new Event("change", { bubbles: true }));
+    if (explorerClosed()) explorer.click();
     require(!document.querySelector<HTMLDetailsElement>("#scene-notes")?.open, "Notes should start closed");
     visible("#scene-notes summary").click();
-    require(visible("#change-summary").innerText.includes("変更"), "Missing change summary");
+    require(visible("#change-summary").innerText.includes("銀河はクレート"), "Missing galaxy overview");
     require(!visible("#structure-view").closest(".reviewing")?.querySelector(".general:not([hidden])")?.checkVisibility(),
       "Review shows unrelated filters");
-    require(visible("#change-file", HTMLSelectElement).options.length > 1, "Missing changed file");
+    const changedFile = visible("#change-file", HTMLSelectElement);
+    require(changedFile.options.length > 1, "Missing changed file");
     const canvas = visible("canvas", HTMLCanvasElement);
     const drawing = canvas.getContext("2d");
     require(drawing &&
       drawing.getImageData(0, 0, canvas.width, canvas.height).data.some((v) => v !== 0), "Empty dependency map");
+    const resetView = visible("#reset-view");
+    const pixels = () => drawing.getImageData(0, 0, canvas.width, canvas.height).data;
+    resetView.click();
+    const home = pixels();
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaX: 140, deltaY: 90, cancelable: true }));
+    const rotated = pixels();
+    const difference = (image: Uint8ClampedArray) => {
+      let changed = 0;
+      for (let i = 0; i < image.length; i += 4) if (Math.abs(home[i] - image[i]) > 32) changed++;
+      return changed;
+    };
+    require(difference(rotated) > 100, "Galaxy view did not rotate");
+    resetView.click();
+    require(difference(pixels()) < 100, "Reset moved the galaxies away from their original positions");
+    const galaxy = visible("#change-crate", HTMLSelectElement);
+    const changedCore = [...galaxy.options].find((option) => option.text.startsWith("fx-core（変更 "));
+    require(changedCore, "Missing changed crate");
+    galaxy.value = changedCore.value;
+    galaxy.dispatchEvent(new Event("change", { bubbles: true }));
+    visible("#change-back");
+    require(visible("#change-summary").innerText.includes("星座"), "Crate did not open its constellations");
+    require(visible("#graph-path").innerText.includes("fx-core"), "Missing crate in the graph toolbar");
+    visible("#browse-source").click();
+    if (explorerClosed()) explorer.click();
+    const token = [...changedFile.options].find((option) => option.text.includes("src/token.rs"));
+    require(token, "Missing change to token.rs");
+    changedFile.value = token.value;
+    changedFile.dispatchEvent(new Event("change", { bubbles: true }));
+    visible("canvas");
+    require(visible("#graph-path").innerText.includes("src/token.rs"), "Filter did not reveal the changed file");
+    visible("#change-back").click();
+    require(galaxy.value === changedCore.value && changedFile.value === "", "Lost the selected crate on return");
+    if (explorerClosed()) explorer.click();
+    galaxy.value = "";
+    galaxy.dispatchEvent(new Event("change", { bubbles: true }));
+    require(visible("#change-summary").innerText.includes("銀河"), "Lost the galaxy overview");
     visible("#browse-test-plan").click();
     const planned = visible("#test-plan-crate", HTMLSelectElement);
+    require(visible("#test-plan-totals").innerText.includes("ファイル単位の結合テスト 1 本"),
+      "Missing integration test count");
+    const tools = [...planned.options].find((option) => option.text.startsWith("fx-tools "));
+    require(tools, "Missing integration test target");
+    planned.value = tools.value;
+    planned.dispatchEvent(new Event("change", { bubbles: true }));
+    require(visible("#test-plan-crate-detail code").innerText === "test", "Wrong integration executable");
+    const evidence = visible("#test-plan-evidence summary");
+    evidence.click();
+    require(visible("#test-plan-evidence-list").innerText.includes("tools/README.md"),
+      "Missing documentation exclusion");
+    evidence.click();
     const core = [...planned.options].find((option) => option.text.startsWith("fx-core "));
     require(core, "Missing fx-core test selection");
     planned.value = core.value;
@@ -243,7 +287,64 @@
     visible("#test-plan-scenarios summary").click();
     require(visible("#test-plan-scenarios-list").innerText.includes("sign_in.yaml"), "Missing selected scenario");
     visible("#test-plan-crate-detail button").click();
+    const collapsed = explorerClosed();
+    if (collapsed) explorer.click();
     require(visible("#crate", HTMLSelectElement).selectedOptions[0].text === "fx-core", "Wrong crate on the map");
+    require(structure.value === "all" && structure.selectedOptions[0].text === "構造と参照",
+      "Expected the workspace structure and references");
+    if (collapsed) explorer.click();
+    visible("#legend");
+    visible("#map-help");
+    const zoom = () => visible("#zoom-level").textContent;
+    visible("#reset-view").click();
+    require(zoom() === "110%", "Wrong initial graph scale");
+    visible("#zoom-in").click();
+    require(zoom() === "132%", "Zoom did not update");
+    visible("#reset-view").click();
+    require(zoom() === "110%", "View did not reset");
+    const viewport = visible("#graph-viewport");
+    require(viewport.scrollWidth <= viewport.clientWidth + 1, "Graph controls overflow the editor");
+    if (!explorerClosed()) explorer.click();
+    require(!document.querySelector("#explorer-panel")?.getClientRects().length, "Explorer stayed open");
+    visible("#focus-search").click();
+    const searchField = visible("#search", HTMLInputElement);
+    require(document.activeElement === searchField, "Search did not receive focus");
+    searchField.value = "fx-core";
+    searchField.dispatchEvent(new Event("input", { bubbles: true }));
+    require(visible("#explorer").querySelectorAll(".crate-row").length === 1, "Explorer ignored filter");
+    const submit = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    searchField.dispatchEvent(submit);
+    require(submit.defaultPrevented, "Search Enter was not handled");
+    if (explorerClosed()) {
+      require(document.activeElement === visible("#browse-graph"), "Compact search lost graph focus");
+      explorer.click();
+    } else {
+      require(document.activeElement === visible('#explorer .crate-row[aria-expanded="true"]'),
+        "Search should focus the matching crate without toggling it");
+    }
+    visible('#explorer button[title="src/token.rs"]').click();
+    require(visible("#source-file", HTMLSelectElement).value === "src/token.rs", "Explorer opened wrong file");
+    visible("#source-lines .wb-kw");
+    const metrics = visible("#source-metrics");
+    require(metrics.innerText.includes("凝集度 対象外"), "Single production function treated as zero cohesion");
+    metrics.click();
+    visible("#insights[open] [data-view=modules][aria-pressed=true]");
+    contains("core/src/token.rs");
+    visible("#insights form button").click();
+    const sourceFile = visible("#source-file", HTMLSelectElement);
+    sourceFile.value = "src/config.rs";
+    sourceFile.dispatchEvent(new Event("change"));
+    require(visible("#source-metrics").innerText.includes("凝集度 16%"), "File changed without updating cohesion");
+    visible("#source-metrics").click();
+    contains("core/src/config.rs");
+    visible("#insights form button").click();
+    require(!canvas.getClientRects().length, "Graph overlaps source");
+    visible("#browse-graph").click();
+    visible("canvas");
+    visible("#browse-details").click();
+    require(visible("#details h2").innerText === "fx-core", "Details lost the selected crate");
+    visible("#close-panel").click();
+    require(!document.querySelector("#inspector")?.getClientRects().length, "Inspector stayed open");
     document.documentElement.dataset.pionReview = "passed";
     document.title = "PASS · Pion Space";
   } catch (error) {

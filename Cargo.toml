@@ -8,6 +8,25 @@ repository = "https://github.com/quantum-box/pion"
 rust-version = "1.98"
 exclude = ["tests/fixtures", "benchmarks/public", "scripts/pion-benchmark*.py"]
 
+# Only Markdown documents explicitly marked here can be omitted from Rust runs.
+[package.metadata.pion]
+documentation = ["README.md", "CONTRIBUTING.md", "docs"]
+# The generated offline page is exercised by these integration targets. CI
+# also typechecks the TypeScript and opens the compiled page in Chrome.
+[package.metadata.pion.test-inputs]
+"src/space.html" = ["checks", "comparison", "narrowing"]
+"src/space/insights.html" = ["checks", "comparison", "narrowing"]
+"src/space/report.d.ts" = ["narrowing"]
+"src/space/review.d.ts" = ["narrowing"]
+"tests/browser/space.ts" = ["narrowing"]
+"src/space/map.ts" = ["checks", "comparison", "narrowing"]
+"src/space/galaxy.ts" = ["checks", "comparison", "narrowing"]
+"src/space/workbench.ts" = ["checks", "comparison", "narrowing"]
+"src/space/similarity.ts" = ["checks", "comparison", "narrowing"]
+"src/space/design.ts" = ["checks", "comparison", "narrowing"]
+"src/space/quality.ts" = ["checks", "comparison", "narrowing"]
+"src/space/insights.ts" = ["checks", "comparison", "narrowing"]
+
 [lib]
 name = "pion"
 path = "src/lib.rs"

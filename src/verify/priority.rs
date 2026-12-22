@@ -1,7 +1,7 @@
 //! Verification already has a conservative plan. Rank its exact Cargo
 //! jobs without analyzing source again or removing any of the obligations.
 use crate::similarity::idf;
-use pion::{PackageName, ReferenceGraph, Selection, SymbolId, TestPlan};
+use pion::{PackageName, ReferenceGraph, SymbolId, TestName, TestPlan};
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,9 +34,28 @@ impl Priority {
 }
 
 pub(super) fn rank(graph: &ReferenceGraph, plan: &TestPlan) -> BTreeMap<PackageName, Priority> {
+    let mut result = BTreeMap::new();
+    for ((package, _), score) in scores(graph, plan, false) {
+        if let Some(best) = Priority::strongest(result.remove(&package), Some(&score)) {
+            result.insert(package, best);
+        }
+    }
+    result
+}
+
+/// A partial pass may rank traceable candidates even in a whole-crate run.
+pub(super) fn scores(
+    graph: &ReferenceGraph,
+    plan: &TestPlan,
+    partial: bool,
+) -> BTreeMap<(PackageName, TestName), Priority> {
     let mut paths = vec![];
     for (package, scope) in &plan.crates {
-        let Selection::Tests(selected) = &scope.selection else {
+        let Some(selected) = scope
+            .selection
+            .names()
+            .or_else(|| partial.then_some(&scope.traced_tests))
+        else {
             continue;
         };
         for (test, path) in &scope.test_paths {
@@ -57,10 +76,7 @@ pub(super) fn rank(graph: &ReferenceGraph, plan: &TestPlan) -> BTreeMap<PackageN
             test: test.to_string(),
             changed: changed.clone(),
         };
-        let best = Priority::strongest(result.remove(package), Some(&score));
-        if let Some(best) = best {
-            result.insert(package.clone(), best);
-        }
+        result.insert((package.clone(), test.clone()), score);
     }
     result
 }
